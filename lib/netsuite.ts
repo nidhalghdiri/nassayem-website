@@ -87,6 +87,22 @@ export function verifyPurchaseRequestNotifySecret(
   );
 }
 
+/**
+ * Verifies the inbound secret for the cashback WhatsApp notifications
+ * (app/api/netsuite/cashback-notify), sent by NetSuite's daily cashback job.
+ * Its own env var, NETSUITE_CASHBACK_NOTIFY_SECRET, for the same reasons as
+ * above. Fails closed when unset.
+ */
+export function verifyCashbackNotifySecret(
+  providedSecret: string | null | undefined,
+): boolean {
+  return verifyInboundSecret(
+    providedSecret,
+    process.env.NETSUITE_CASHBACK_NOTIFY_SECRET,
+    "NETSUITE_CASHBACK_NOTIFY_SECRET",
+  );
+}
+
 // ── Chatbot RESTlet (real-time availability + reservation creation) ──────────
 // One RESTlet handles both actions (netsuite/rl_chatbot.js), authenticated by
 // the same Bearer M2M token. Env: NETSUITE_CHATBOT_RESTLET_URL. When unset,

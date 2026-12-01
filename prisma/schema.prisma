@@ -1130,6 +1130,29 @@ model WhatsAppMessageLog {
   @@index([status, createdAt])
 }
 
+// One row per NetSuite cashback event (app/api/netsuite/cashback-notify).
+// The idempotencyKey makes NetSuite's retries safe: once a key is SENT it is
+// never messaged again. The send itself is also in WhatsAppMessageLog.
+model CashbackNotification {
+  idempotencyKey String @id
+
+  customerId String // NetSuite customer internal id
+  phone      String // digits only, with country code
+  template   String
+
+  // PENDING (send in progress) | SENT | FAILED
+  status   String
+  test     Boolean @default(false) // NetSuite test mode: phone is the tester's
+  attempts Int     @default(1)
+  error    String? @db.Text // last WhatsApp error, when FAILED
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+}
+
 // ------------------------------------------------------
 // MODELS — Recommendations (Salalah Khareef guide)
 // ------------------------------------------------------

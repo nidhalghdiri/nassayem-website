@@ -915,6 +915,90 @@ export async function notifyPurchaseRequest({
   return { sent, failed: results.length - sent, recipients: targets.length };
 }
 
+// ── Cashback (NetSuite-triggered, daily) ─────────────────────────────────────
+// NetSuite's daily cashback job POSTs one event per guest to
+// app/api/netsuite/cashback-notify. NetSuite decides who is messaged and with
+// which values; this only sends.
+
+/**
+ * Allowed cashback templates → number of body variables. Body parameters only
+ * (no header variables, no buttons). Add a template with one line here.
+ *   ns_cashback_offer_ar: {{1}} guest name, {{2}} balance with currency.
+ */
+export const CASHBACK_TEMPLATES = {
+  ns_cashback_offer_ar: 2,
+} as const;
+
+export type CashbackTemplate = keyof typeof CASHBACK_TEMPLATES;
+
+export function isCashbackTemplate(value: string): value is CashbackTemplate {
+  return Object.prototype.hasOwnProperty.call(CASHBACK_TEMPLATES, value);
+}
+
+/** Meta's error payload (or a network/config message) as one short line. */
+function describeWhatsAppError(error: unknown): string {
+  if (!error) return "Unknown WhatsApp error";
+  if (typeof error === "string") return error;
+  const e = (error as { error?: { message?: string; code?: number; error_data?: { details?: string } } })
+    .error;
+  if (e?.message) {
+    const details = e.error_data?.details ? ` — ${e.error_data.details}` : "";
+    return `${e.code ? `(#${e.code}) ` : ""}${e.message}${details}`;
+  }
+  return JSON.stringify(error);
+}
+
+/**
+ * Sends one cashback template. `params` are all the body variables in order,
+ * already cleaned by NetSuite. Logged to WhatsAppMessageLog like every other
+ * template; returns the reason on failure so NetSuite can log it.
+ */
+export async function notifyCashback({
+  to,
+  template,
+  language = "ar",
+  params,
+}: {
+  to: string;
+  template: CashbackTemplate;
+  language?: string;
+  params: string[];
+}): Promise<{ ok: boolean; error?: string }> {
+  const cleanTo = to.replace(/\D/g, "");
+  if (!cleanTo) return { ok: false, error: "phone has no digits" };
+
+  const result = await postWhatsAppPayload({
+    messaging_product: "whatsapp",
+    to: cleanTo,
+    type: "template",
+    template: {
+      name: template,
+      language: { code: language },
+      components: [
+        {
+          type: "body",
+          parameters: params.map((text) => ({ type: "text", text })),
+        },
+      ],
+    },
+  });
+
+  const isConfigGap =
+    typeof result.error === "string" && result.error.includes("env var is missing");
+
+  await logSend({
+    to: cleanTo,
+    kind: "template",
+    templateName: template,
+    language,
+    bodyParams: params,
+    status: result.ok ? "SENT" : isConfigGap ? "SKIPPED" : "FAILED",
+    error: result.ok ? undefined : result.error,
+  });
+
+  return result.ok ? { ok: true } : { ok: false, error: describeWhatsAppError(result.error) };
+}
+
 // ── Stay feedback (NetSuite-triggered, after checkout) ───────────────────────
 
 /**
