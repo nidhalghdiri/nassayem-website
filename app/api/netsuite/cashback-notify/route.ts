@@ -9,7 +9,9 @@
  *   1. Verify the shared secret (Authorization: Bearer or x-nassayem-secret,
  *      checked against NETSUITE_CASHBACK_NOTIFY_SECRET). NetSuite's
  *      server-side N/https drops x-netsuite-* headers, so those are not used.
- *   2. Validate the template (CASHBACK_TEMPLATES) and its parameter count.
+ *   2. Validate the template (CASHBACK_TEMPLATES: ns_cashback_offer_ar or
+ *      ns_cashback_offer_en), that `language` matches it, and its parameter
+ *      count.
  *   3. Claim the idempotencyKey in CashbackNotification. A key already SENT is
  *      not sent again; a FAILED one is retried.
  *   4. Send through notifyCashback (logged to WhatsAppMessageLog), awaited.
@@ -112,7 +114,7 @@ export async function POST(req: NextRequest) {
       return badRequest("Invalid JSON body");
     }
 
-    const { template, language = "ar", params: rawParams, test = false } = body ?? {};
+    const { template, language: rawLanguage, params: rawParams, test = false } = body ?? {};
     const customerId = String(body?.customerId ?? "").trim();
     const phone = String(body?.phone ?? "").replace(/\D/g, "");
     const idempotencyKey = String(body?.idempotencyKey ?? "").trim();
@@ -124,7 +126,19 @@ export async function POST(req: NextRequest) {
         allowed: Object.keys(CASHBACK_TEMPLATES),
       });
     }
-    const expectedParams = CASHBACK_TEMPLATES[template];
+    const spec = CASHBACK_TEMPLATES[template];
+
+    // The language must be the one the template was approved in on Meta
+    // (ar for _ar, en for _en). Omitted → the template's own language.
+    const language = rawLanguage ?? spec.language;
+    if (language !== spec.language) {
+      log(`✖ 400 ${template} requires language "${spec.language}", got`, rawLanguage);
+      return badRequest(
+        `${template} requires language "${spec.language}", got "${String(rawLanguage)}"`,
+      );
+    }
+
+    const expectedParams = spec.params;
     if (!Array.isArray(rawParams) || rawParams.length !== expectedParams) {
       log(`✖ 400 ${template} needs ${expectedParams} params, got`, rawParams);
       return badRequest(
@@ -136,7 +150,6 @@ export async function POST(req: NextRequest) {
     if (!phone) return badRequest("phone is required (digits with country code)");
     if (!customerId) return badRequest("customerId is required");
     if (!idempotencyKey) return badRequest("idempotencyKey is required");
-    if (typeof language !== "string" || !language) return badRequest("language must be a string");
 
     // Meta rejects a non-text body parameter; NetSuite already cleans these.
     const params = rawParams.map((p) => String(p ?? ""));

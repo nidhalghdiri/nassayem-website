@@ -921,12 +921,14 @@ export async function notifyPurchaseRequest({
 // which values; this only sends.
 
 /**
- * Allowed cashback templates → number of body variables. Body parameters only
- * (no header variables, no buttons). Add a template with one line here.
- *   ns_cashback_offer_ar: {{1}} guest name, {{2}} balance with currency.
+ * Allowed cashback templates → Meta language code and number of body
+ * variables. Body parameters only (no header variables, no buttons). The
+ * event's `language` must match. Add a template with one line here.
+ *   {{1}} guest name, {{2}} balance with currency ("2.50 ر.ع" / "OMR 2.50").
  */
 export const CASHBACK_TEMPLATES = {
-  ns_cashback_offer_ar: 2,
+  ns_cashback_offer_ar: { language: "ar", params: 2 },
+  ns_cashback_offer_en: { language: "en", params: 2 },
 } as const;
 
 export type CashbackTemplate = keyof typeof CASHBACK_TEMPLATES;
