@@ -9,8 +9,8 @@
  *   1. Verify the shared secret (Authorization: Bearer or x-nassayem-secret,
  *      checked against NETSUITE_CASHBACK_NOTIFY_SECRET). NetSuite's
  *      server-side N/https drops x-netsuite-* headers, so those are not used.
- *   2. Validate the template (CASHBACK_TEMPLATES: ns_cashback_offer_ar or
- *      ns_cashback_offer_en), that `language` matches it, and its parameter
+ *   2. Validate the template (CASHBACK_TEMPLATES: ns_cashback_offer_ar/_en,
+ *      ns_cashback_referral_ar/_en), that `language` matches it, and its parameter
  *      count.
  *   3. Claim the idempotencyKey in CashbackNotification. A key already SENT is
  *      not sent again; a FAILED one is retried.

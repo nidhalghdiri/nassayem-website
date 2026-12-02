@@ -924,11 +924,15 @@ export async function notifyPurchaseRequest({
  * Allowed cashback templates → Meta language code and number of body
  * variables. Body parameters only (no header variables, no buttons). The
  * event's `language` must match. Add a template with one line here.
- *   {{1}} guest name, {{2}} balance with currency ("2.50 ر.ع" / "OMR 2.50").
+ *   offer:    {{1}} guest name, {{2}} balance with currency ("2.50 ر.ع" / "OMR 2.50").
+ *   referral: {{1}} referrer name, {{2}} amount added, {{3}} current balance —
+ *             sent to a referrer for each night their friend stays.
  */
 export const CASHBACK_TEMPLATES = {
   ns_cashback_offer_ar: { language: "ar", params: 2 },
   ns_cashback_offer_en: { language: "en", params: 2 },
+  ns_cashback_referral_ar: { language: "ar", params: 3 },
+  ns_cashback_referral_en: { language: "en", params: 3 },
 } as const;
 
 export type CashbackTemplate = keyof typeof CASHBACK_TEMPLATES;
