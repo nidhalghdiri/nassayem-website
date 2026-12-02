@@ -1,0 +1,18 @@
+# WebRTC needs the host's real network: random UDP ports must be reachable from
+# Meta, so the bridge runs with host networking. Caddy terminates HTTPS for the
+# webhook forwarding from nassayem.com.
+services:
+  bridge:
+    build: .
+    network_mode: host
+    env_file: .env
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    network_mode: host
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${BRIDGE_DOMAIN} --to localhost:8090
+    volumes:
+      - caddy_data:/data
+volumes:
+  caddy_data:

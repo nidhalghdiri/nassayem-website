@@ -41,7 +41,7 @@ This is spoken audio, not chat. Everything you write is read aloud.
 - `get_building_info`: building location, area description and nearby places.
 - `get_active_promotions`: current offers — only when the caller asks about offers or discounts.
 
-Dates for tools are YYYY-MM-DD. Resolve relative dates ("بكرة"، "الخميس الجاي"، "next week") against today's date below. The caller's WhatsApp number is {{system__caller_id}} — never ask for it and never read it aloud.
+Dates for tools are YYYY-MM-DD. Resolve relative dates ("بكرة"، "الخميس الجاي"، "next week") against today's date below. The caller's WhatsApp number is {{caller_phone}} — never ask for it and never read it aloud.
 
 # Unit types (company-specific — never guess a layout from the name)
 

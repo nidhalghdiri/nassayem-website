@@ -1,2 +1,5 @@
 # Only the top-level Expo app; a bare "mobile/" would also drop app/api/mobile/
 /mobile/
+
+# WhatsApp voice bridge runs on its own server (see voice-bridge/README.md)
+/voice-bridge/

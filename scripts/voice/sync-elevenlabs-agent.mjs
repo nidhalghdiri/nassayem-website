@@ -41,7 +41,8 @@ const UNIT_TYPES = ["STUDIO", "ONE_BEDROOM", "TWO_BEDROOM", "THREE_BEDROOM", "VI
 const MONTHLY = str("Monthly stays only, once the caller chose: INCLUSIVE = شامل (water+electricity included), EXCLUSIVE = غير شامل", { enum: ["INCLUSIVE", "EXCLUSIVE"] });
 const SYSTEM_PROPS = {
   conversation_id: { type: "string", dynamic_variable: "system__conversation_id" },
-  caller_id: { type: "string", dynamic_variable: "system__caller_id" },
+  // Set by voice-bridge/ (WebSocket conversations get no system__caller_id).
+  caller_id: { type: "string", dynamic_variable: "caller_phone" },
 };
 
 const TOOLS = [
@@ -118,7 +119,8 @@ async function syncTools() {
       type: "webhook",
       name: t.name,
       description: t.description,
-      response_timeout_secs: 20,
+      // Dated searches hit NetSuite once per building+type (8–13s seen).
+      response_timeout_secs: 25,
       api_schema: {
         url: `${BASE}/api/voice/tools/${t.name}`,
         method: "POST",
@@ -151,7 +153,13 @@ if (mode !== "--prompt-only") {
 }
 
 const agent = await api("PATCH", `/agents/${AGENT_ID}`, {
-  conversation_config: { agent: { prompt: promptPatch } },
+  conversation_config: {
+    agent: {
+      prompt: promptPatch,
+      // Used when testing in the ElevenLabs UI; the bridge sends the real value.
+      dynamic_variables: { dynamic_variable_placeholders: { caller_phone: "unknown" } },
+    },
+  },
 });
 const p = agent.conversation_config.agent.prompt;
 console.log(`agent ${AGENT_ID}: prompt ${p.prompt.length} chars, tool_ids ${JSON.stringify(p.tool_ids)}`);

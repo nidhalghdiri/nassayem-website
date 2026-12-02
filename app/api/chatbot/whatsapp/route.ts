@@ -27,7 +27,11 @@ import {
 } from "@/lib/whatsapp";
 import { mirrorWhatsAppMedia, downloadWhatsAppMediaToBuffer } from "@/lib/chatbot/whatsappMedia";
 import { transcribeAudio } from "@/lib/chatbot/transcribe";
-import { handleWhatsAppCallEvents, type WaCallsValue } from "@/lib/chatbot/whatsappCalls";
+import {
+  handleWhatsAppCallEvents,
+  forwardCallsToVoiceBridge,
+  type WaCallsValue,
+} from "@/lib/chatbot/whatsappCalls";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -400,13 +404,18 @@ export async function POST(req: NextRequest) {
         entry?: { changes?: { field?: string; value?: WaValue }[] }[];
       };
 
-      // Voice calls are logged regardless of the chatbot on/off switch.
+      // Voice calls: forwarded to the voice bridge (which answers them with the
+      // ElevenLabs agent) and logged — regardless of the chatbot on/off switch.
       for (const entry of body.entry ?? []) {
         for (const change of entry.changes ?? []) {
           if (change.field !== "calls") continue;
-          await handleWhatsAppCallEvents((change.value ?? {}) as WaCallsValue).catch((err) =>
-            console.error("[chatbot/whatsapp] call handling failed:", err),
-          );
+          const value = (change.value ?? {}) as WaCallsValue;
+          await Promise.all([
+            forwardCallsToVoiceBridge(value),
+            handleWhatsAppCallEvents(value).catch((err) =>
+              console.error("[chatbot/whatsapp] call handling failed:", err),
+            ),
+          ]);
         }
       }
 

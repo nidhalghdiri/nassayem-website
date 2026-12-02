@@ -36,6 +36,43 @@ export type WaCallsValue = {
 
 const digits = (s: string | undefined) => (s ? s.replace(/\D/g, "") : undefined);
 
+// ── Voice bridge forwarding ──────────────────────────────────────────────────
+// The bridge (voice-bridge/ in this repo, runs on its own server) answers calls
+// with the ElevenLabs agent. Its URL lives in ChatbotConfig key
+// "voice_bridge_url" so it can be switched (or cleared to disable) without a
+// redeploy. Auth: VOICE_TOOLS_SECRET, shared with the bridge.
+
+const BRIDGE_URL_CACHE_MS = 30_000;
+let bridgeUrlCache: { url: string | null; at: number } | null = null;
+
+async function getVoiceBridgeUrl(): Promise<string | null> {
+  if (bridgeUrlCache && Date.now() - bridgeUrlCache.at < BRIDGE_URL_CACHE_MS) return bridgeUrlCache.url;
+  const row = await prisma.chatbotConfig.findUnique({ where: { key: "voice_bridge_url" } }).catch(() => null);
+  const url = typeof row?.value === "string" && row.value.trim() ? row.value.trim().replace(/\/$/, "") : null;
+  bridgeUrlCache = { url, at: Date.now() };
+  return url;
+}
+
+/** Forward connect/terminate call events to the voice bridge. Never throws. */
+export async function forwardCallsToVoiceBridge(value: WaCallsValue): Promise<void> {
+  const calls = (value.calls ?? []).filter((c) => c.event === "connect" || c.event === "terminate");
+  if (!calls.length) return;
+  const url = await getVoiceBridgeUrl();
+  const secret = process.env.VOICE_TOOLS_SECRET;
+  if (!url || !secret) return;
+  try {
+    const res = await fetch(`${url}/meta/calls`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-voice-bridge-secret": secret },
+      body: JSON.stringify({ calls, metadata: value.metadata }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) console.error(`[chatbot/whatsapp] voice bridge answered ${res.status}`);
+  } catch (err) {
+    console.error("[chatbot/whatsapp] voice bridge unreachable:", err);
+  }
+}
+
 function fromUnix(s: string | number | undefined): Date | undefined {
   const n = Number(s);
   return Number.isFinite(n) && n > 0 ? new Date(n * 1000) : undefined;
