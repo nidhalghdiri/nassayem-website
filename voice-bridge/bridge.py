@@ -43,6 +43,43 @@ from aiortc import (
 )
 from aiortc.mediastreams import MediaStreamError
 
+
+def _patch_aiortc_opus_decoder():
+    """aiortc's Opus decoder asserts every packet is exactly 20 ms (960 samples).
+    WhatsApp clients send longer Opus frames, so the assert killed aiortc's
+    decoder thread on the caller's first packet: the agent heard nothing.
+    Decode into a 120 ms buffer (Opus max), keep the real length, and drop
+    undecodable packets instead of crashing."""
+    from aiortc.codecs import opus as aio_opus
+
+    max_samples = 5760  # 120 ms at 48 kHz
+
+    def decode(self, encoded_frame):
+        frame = av.AudioFrame(format="s16", layout="stereo", samples=max_samples)
+        length = aio_opus.lib.opus_decode(
+            self.decoder,
+            encoded_frame.data,
+            len(encoded_frame.data),
+            aio_opus.ffi.cast("int16_t *", frame.planes[0].buffer_ptr),
+            max_samples,
+            0,
+        )
+        if length <= 0:
+            return []
+        if length != max_samples:
+            pcm = bytes(frame.planes[0])[: length * 4]  # stereo s16
+            frame = av.AudioFrame(format="s16", layout="stereo", samples=length)
+            frame.planes[0].update(pcm)
+        frame.pts = encoded_frame.timestamp
+        frame.sample_rate = aio_opus.SAMPLE_RATE
+        frame.time_base = aio_opus.TIME_BASE
+        return [frame]
+
+    aio_opus.OpusDecoder.decode = decode
+
+
+_patch_aiortc_opus_decoder()
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("bridge")
 for noisy in ("aioice", "aiortc", "websockets"):
@@ -141,6 +178,32 @@ async def graph_call_action(http: aiohttp.ClientSession, call_id: str, action: s
         return data
 
 
+def opus_only(sdp: str) -> str:
+    """Drop every audio codec except Opus (and DTMF) from Meta's offer.
+
+    WhatsApp clients speak Opus. When Meta also offers G.711 (calling.audio.
+    additional_codecs) it lists PCMA/PCMU first and aiortc picks PCMA — Meta's
+    relay then never bridges the caller: the phone sits on "Connecting…" and no
+    caller audio arrives. aiortc ignores setCodecPreferences when answering, so
+    the offer itself is filtered.
+    """
+    lines = sdp.splitlines()
+    keep_pts, drop_pts = set(), set()
+    for l in lines:
+        if l.startswith("a=rtpmap:"):
+            pt, codec = l[len("a=rtpmap:"):].split(" ", 1)
+            (keep_pts if codec.lower().split("/")[0] in ("opus", "telephone-event") else drop_pts).add(pt)
+    out = []
+    for l in lines:
+        if l.startswith("m=audio "):
+            head, pts = l.split(" ")[:3], l.split(" ")[3:]
+            l = " ".join(head + [p for p in pts if p not in drop_pts])
+        elif any(l.startswith(f"{prefix}{pt} ") for pt in drop_pts for prefix in ("a=rtpmap:", "a=fmtp:", "a=rtcp-fb:")):
+            continue
+        out.append(l)
+    return "\r\n".join(out) + "\r\n"
+
+
 def only_sha256_fingerprints(sdp: str) -> str:
     # WhatsApp accepts only SHA-256 DTLS fingerprints (same filtering as Pipecat).
     lines = [l for l in sdp.splitlines() if not (l.startswith("a=fingerprint:") and not l.startswith("a=fingerprint:sha-256"))]
@@ -162,9 +225,10 @@ class CallSession:
         self.closed = asyncio.Event()
         self.tasks: list[asyncio.Task] = []
         self.started = time.time()
+        self.caller_frames = 0
 
     def tag(self) -> str:
-        return f"[{self.call_id[-12:]} {self.caller}]"
+        return f"[{self.call_id[6:20]} {self.caller}]"
 
     async def start(self, offer_sdp: str):
         @self.pc.on("track")
@@ -178,13 +242,15 @@ class CallSession:
             if self.pc.connectionState in ("failed", "closed"):
                 await self.close("webrtc " + self.pc.connectionState, hangup=True)
 
-        await self.pc.setRemoteDescription(RTCSessionDescription(sdp=offer_sdp, type="offer"))
+        await self.pc.setRemoteDescription(RTCSessionDescription(sdp=opus_only(offer_sdp), type="offer"))
         for t in self.pc.getTransceivers():
             if t.kind == "audio":
                 t.direction = "sendrecv"
                 t.sender.replaceTrack(self.out)
         await self.pc.setLocalDescription(await self.pc.createAnswer())
         answer = only_sha256_fingerprints(self.pc.localDescription.sdp)
+        if os.environ.get("LOG_SDP"):
+            log.info("%s OFFER:\n%s\nANSWER:\n%s", self.tag(), offer_sdp, answer)
 
         await graph_call_action(self.http, self.call_id, "pre_accept", self.caller, answer)
         log.info("%s pre_accepted", self.tag())
@@ -194,6 +260,21 @@ class CallSession:
         await graph_call_action(self.http, self.call_id, "accept", self.caller, answer)
         log.info("%s accepted", self.tag())
         self.tasks.append(asyncio.create_task(self.watchdog()))
+        self.tasks.append(asyncio.create_task(self.log_media_stats()))
+
+    async def log_media_stats(self):
+        """Every 5 s: RTP packets/bytes sent to and received from Meta."""
+        while not self.closed.is_set():
+            await asyncio.sleep(5)
+            try:
+                report = await self.pc.getStats()
+            except Exception:  # noqa: BLE001
+                return
+            parts = []
+            for s in report.values():
+                if s.type in ("outbound-rtp", "inbound-rtp"):
+                    parts.append(f"{s.type} pkts={s.packetsSent if s.type == 'outbound-rtp' else s.packetsReceived} bytes={s.bytesSent if s.type == 'outbound-rtp' else s.bytesReceived}")
+            log.info("%s media %s | caller frames decoded=%d", self.tag(), "; ".join(parts) or "no rtp stats", self.caller_frames)
 
     async def pump_caller_audio(self, track):
         resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
@@ -204,6 +285,7 @@ class CallSession:
                 frame = await track.recv()
             except MediaStreamError:
                 break
+            self.caller_frames += 1
             pending += frames_to_pcm(resampler.resample(frame))
             while len(pending) >= chunk_bytes and self.ws is not None:
                 chunk = bytes(pending[:chunk_bytes])
@@ -279,6 +361,7 @@ class CallSession:
         if self.closed.is_set():
             return
         self.closed.set()
+        mark_ended(self.call_id)
         log.info("%s closing (%s) after %ds", self.tag(), reason, int(time.time() - self.started))
         if hangup:
             try:
@@ -296,6 +379,19 @@ class CallSession:
 
 
 SESSIONS: dict[str, CallSession] = {}
+# Meta can deliver "terminate" before "connect" (seen with quick redials). A
+# connect for an already-ended call must not be answered: it leaves Meta
+# thinking the caller is still on a call, blocking their next attempt.
+ENDED: dict[str, float] = {}
+ENDED_TTL = 600
+
+
+def mark_ended(call_id: str):
+    now = time.time()
+    ENDED[call_id] = now
+    for cid, at in list(ENDED.items()):
+        if now - at > ENDED_TTL:
+            ENDED.pop(cid, None)
 
 
 # ── HTTP ──────────────────────────────────────────────────────────────────────
@@ -307,6 +403,8 @@ async def handle_connect(call: dict, http: aiohttp.ClientSession):
     log.info("%s incoming call", session.tag())
     try:
         await session.start(call["session"]["sdp"])
+        if session.call_id in ENDED:  # caller hung up while we were answering
+            await session.close("caller hung up during setup", hangup=True)
     except Exception as e:  # noqa: BLE001
         log.error("%s could not answer: %s", session.tag(), e)
         try:
@@ -323,10 +421,15 @@ async def meta_calls(request: web.Request):
     http = request.app["http"]
     for call in body.get("calls", []):
         event, call_id = call.get("event"), call.get("id")
-        if event == "connect" and call.get("session", {}).get("sdp") and call_id not in SESSIONS:
+        if event == "connect" and call.get("session", {}).get("sdp"):
+            if call_id in SESSIONS or call_id in ENDED:
+                log.info("[%s] ignoring connect for %s call", call_id[6:20], "active" if call_id in SESSIONS else "ended")
+                continue
             asyncio.create_task(handle_connect(call, http))
-        elif event == "terminate" and call_id in SESSIONS:
-            asyncio.create_task(SESSIONS[call_id].close(f"caller hung up ({call.get('status')})", hangup=False))
+        elif event == "terminate":
+            mark_ended(call_id)
+            if call_id in SESSIONS:
+                asyncio.create_task(SESSIONS[call_id].close(f"caller hung up ({call.get('status')})", hangup=False))
     return web.json_response({"ok": True}, status=202)
 
 
