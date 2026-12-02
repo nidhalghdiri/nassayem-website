@@ -14,12 +14,17 @@ Guest → WhatsApp → Meta "calls" webhook → nassayem.com/api/chatbot/whatsap
 ## Production (current)
 
 - VPS `145.14.157.244` (Ubuntu 22.04), shared with other apps.
-- Code in `/opt/voice-bridge` (`bridge.py`, `venv/`, `.env` mode 600), systemd unit
+- Code in `/opt/voice-bridge` (`bridge.py`, `venv313/`, `.env` mode 600), systemd unit
   `voice-bridge.service`, listening on `127.0.0.1:8090` only.
 - nginx site `/etc/nginx/sites-available/voice-bridge` for
   `145-14-157-244.sslip.io` (free hostname that resolves to the IP — no DNS
   change) → `127.0.0.1:8090`, Let's Encrypt cert via certbot (auto-renews).
 - Call audio uses random UDP ports — keep UDP open if a firewall is enabled.
+- **Python 3.13 + `requirements.lock` exactly** (private Python via `uv` in
+  `/opt/voice-bridge/python`, venv `venv313`). With the distro's Python 3.10 pip
+  resolved aioice 0.10 / cryptography 51 and the DTLS handshake with Meta
+  never completed (no audio). Reinstall: `VIRTUAL_ENV=/opt/voice-bridge/venv313
+  uv-tool/bin/uv pip install -r requirements.lock`.
 
 Update after changing `bridge.py`:
 

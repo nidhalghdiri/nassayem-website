@@ -83,7 +83,7 @@ _patch_aiortc_opus_decoder()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("bridge")
 for noisy in ("aioice", "aiortc", "websockets"):
-    logging.getLogger(noisy).setLevel(logging.WARNING)
+    logging.getLogger(noisy).setLevel(logging.DEBUG if os.environ.get("LOG_WEBRTC") and noisy != "websockets" else logging.WARNING)
 
 WA_TOKEN = os.environ["WHATSAPP_ACCESS_TOKEN"]
 WA_PHONE_ID = os.environ["WHATSAPP_PHONE_NUMBER_ID"]
@@ -205,6 +205,23 @@ def opus_only(sdp: str) -> str:
     return "\r\n".join(out) + "\r\n"
 
 
+def ipv4_candidates_only(sdp: str) -> str:
+    """Drop Meta's IPv6 ICE candidates.
+
+    On the VPS (which has IPv6) ICE nominated the IPv6 pair, but the DTLS
+    handshake never completed over it (large handshake packets are lost on the
+    IPv6 path) — the call stayed "connecting" with no audio. IPv4 works.
+    """
+    out = []
+    for l in sdp.splitlines():
+        if l.startswith("a=candidate:"):
+            parts = l.split()
+            if len(parts) > 4 and ":" in parts[4]:
+                continue
+        out.append(l)
+    return "\r\n".join(out) + "\r\n"
+
+
 def only_sha256_fingerprints(sdp: str) -> str:
     # WhatsApp accepts only SHA-256 DTLS fingerprints (same filtering as Pipecat).
     lines = [l for l in sdp.splitlines() if not (l.startswith("a=fingerprint:") and not l.startswith("a=fingerprint:sha-256"))]
@@ -237,13 +254,17 @@ class CallSession:
             if track.kind == "audio":
                 self.tasks.append(asyncio.create_task(self.pump_caller_audio(track)))
 
+        @self.pc.on("iceconnectionstatechange")
+        async def on_ice():
+            log.info("%s ice %s", self.tag(), self.pc.iceConnectionState)
+
         @self.pc.on("connectionstatechange")
         async def on_state():
             log.info("%s webrtc %s", self.tag(), self.pc.connectionState)
             if self.pc.connectionState in ("failed", "closed"):
                 await self.close("webrtc " + self.pc.connectionState, hangup=True)
 
-        await self.pc.setRemoteDescription(RTCSessionDescription(sdp=opus_only(offer_sdp), type="offer"))
+        await self.pc.setRemoteDescription(RTCSessionDescription(sdp=ipv4_candidates_only(opus_only(offer_sdp)), type="offer"))
         for t in self.pc.getTransceivers():
             if t.kind == "audio":
                 t.direction = "sendrecv"
