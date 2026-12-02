@@ -410,12 +410,11 @@ export async function POST(req: NextRequest) {
         for (const change of entry.changes ?? []) {
           if (change.field !== "calls") continue;
           const value = (change.value ?? {}) as WaCallsValue;
-          await Promise.all([
-            forwardCallsToVoiceBridge(value),
-            handleWhatsAppCallEvents(value).catch((err) =>
-              console.error("[chatbot/whatsapp] call handling failed:", err),
-            ),
-          ]);
+          // Forward first: the bridge must answer within ~30 s, logging can wait.
+          const bridgeForward = await forwardCallsToVoiceBridge(value);
+          await handleWhatsAppCallEvents(value, bridgeForward).catch((err) =>
+            console.error("[chatbot/whatsapp] call handling failed:", err),
+          );
         }
       }
 

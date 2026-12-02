@@ -53,13 +53,18 @@ async function getVoiceBridgeUrl(): Promise<string | null> {
   return url;
 }
 
-/** Forward connect/terminate call events to the voice bridge. Never throws. */
-export async function forwardCallsToVoiceBridge(value: WaCallsValue): Promise<void> {
+/**
+ * Forward connect/terminate call events to the voice bridge. Never throws.
+ * Returns a short outcome ("202", "skipped: no bridge url", "error: …") that is
+ * stored on the call-log row so a missed call can be diagnosed from the DB.
+ */
+export async function forwardCallsToVoiceBridge(value: WaCallsValue): Promise<string> {
   const calls = (value.calls ?? []).filter((c) => c.event === "connect" || c.event === "terminate");
-  if (!calls.length) return;
+  if (!calls.length) return `skipped: event ${value.calls?.[0]?.event ?? "none"}`;
   const url = await getVoiceBridgeUrl();
   const secret = process.env.VOICE_TOOLS_SECRET;
-  if (!url || !secret) return;
+  if (!url) return "skipped: no bridge url";
+  if (!secret) return "skipped: no VOICE_TOOLS_SECRET";
   try {
     const res = await fetch(`${url}/meta/calls`, {
       method: "POST",
@@ -68,8 +73,10 @@ export async function forwardCallsToVoiceBridge(value: WaCallsValue): Promise<vo
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) console.error(`[chatbot/whatsapp] voice bridge answered ${res.status}`);
+    return String(res.status);
   } catch (err) {
     console.error("[chatbot/whatsapp] voice bridge unreachable:", err);
+    return `error: ${err instanceof Error ? `${err.name} ${err.message} ${String((err as { cause?: unknown }).cause ?? "")}` : String(err)}`.slice(0, 300);
   }
 }
 
@@ -78,7 +85,7 @@ function fromUnix(s: string | number | undefined): Date | undefined {
   return Number.isFinite(n) && n > 0 ? new Date(n * 1000) : undefined;
 }
 
-export async function handleWhatsAppCallEvents(value: WaCallsValue): Promise<void> {
+export async function handleWhatsAppCallEvents(value: WaCallsValue, bridgeForward?: string): Promise<void> {
   for (const call of value.calls ?? []) {
     if (!call.id || !call.from) continue;
 
@@ -105,7 +112,7 @@ export async function handleWhatsAppCallEvents(value: WaCallsValue): Promise<voi
       startedAt: fromUnix(call.start_time),
       endedAt: fromUnix(call.end_time),
       durationSec,
-      raw: raw as object,
+      raw: (bridgeForward ? { ...raw, bridge_forward: bridgeForward } : raw) as object,
     };
 
     try {
