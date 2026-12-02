@@ -27,6 +27,7 @@ import {
 } from "@/lib/whatsapp";
 import { mirrorWhatsAppMedia, downloadWhatsAppMediaToBuffer } from "@/lib/chatbot/whatsappMedia";
 import { transcribeAudio } from "@/lib/chatbot/transcribe";
+import { handleWhatsAppCallEvents, type WaCallsValue } from "@/lib/chatbot/whatsappCalls";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -395,12 +396,22 @@ export async function POST(req: NextRequest) {
   // the per-message wamid dedupe keeps any redelivery harmless.
   after(async () => {
     try {
-      const settings = await getChatbotSettings();
-      if (!settings.enabled) return; // bot disabled from admin config
-
       const body = JSON.parse(rawBody) as {
         entry?: { changes?: { field?: string; value?: WaValue }[] }[];
       };
+
+      // Voice calls are logged regardless of the chatbot on/off switch.
+      for (const entry of body.entry ?? []) {
+        for (const change of entry.changes ?? []) {
+          if (change.field !== "calls") continue;
+          await handleWhatsAppCallEvents((change.value ?? {}) as WaCallsValue).catch((err) =>
+            console.error("[chatbot/whatsapp] call handling failed:", err),
+          );
+        }
+      }
+
+      const settings = await getChatbotSettings();
+      if (!settings.enabled) return; // bot disabled from admin config
 
       for (const entry of body.entry ?? []) {
         for (const change of entry.changes ?? []) {

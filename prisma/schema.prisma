@@ -1153,6 +1153,34 @@ model CashbackNotification {
   @@index([status, createdAt])
 }
 
+// One row per WhatsApp voice call (Cloud API "calls" webhook field), written
+// by app/api/chatbot/whatsapp. Nothing answers calls yet — this records who
+// tried to call and when, ahead of the AI voice agent.
+model WhatsAppCallLog {
+  id     String @id @default(uuid())
+  callId String @unique // Meta call id (wacid.…)
+
+  from        String // caller, digits only
+  to          String? // our business number, digits only
+  profileName String? // caller's WhatsApp profile name
+  direction   String? // USER_INITIATED | BUSINESS_INITIATED
+
+  // RINGING (connect event seen) | COMPLETED | FAILED | other Meta status
+  status String
+
+  startedAt   DateTime? // when the call was answered (Meta start_time)
+  endedAt     DateTime? // Meta end_time
+  durationSec Int?
+
+  raw Json? // last webhook payload for this call, SDP stripped
+
+  createdAt DateTime @default(now()) // first event = when the call came in
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([from, createdAt])
+}
+
 // ------------------------------------------------------
 // MODELS — Recommendations (Salalah Khareef guide)
 // ------------------------------------------------------
