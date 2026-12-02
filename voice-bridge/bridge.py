@@ -17,7 +17,7 @@ Flow per call:
      webhook) → close the agent socket.
 
 Env: WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, ELEVENLABS_API_KEY,
-     ELEVENLABS_AGENT_ID, VOICE_BRIDGE_SECRET, PORT (default 8090),
+     ELEVENLABS_AGENT_ID, VOICE_BRIDGE_SECRET, HOST, PORT (default 8090),
      GRAPH_VERSION (default v23.0), MAX_CALL_SECONDS (default 900).
 """
 
@@ -91,6 +91,7 @@ EL_KEY = os.environ["ELEVENLABS_API_KEY"]
 EL_AGENT = os.environ["ELEVENLABS_AGENT_ID"]
 SECRET = os.environ["VOICE_BRIDGE_SECRET"]
 PORT = int(os.environ.get("PORT", "8090"))
+HOST = os.environ.get("HOST", "0.0.0.0")  # 127.0.0.1 behind nginx
 GRAPH = f"https://graph.facebook.com/{os.environ.get('GRAPH_VERSION', 'v23.0')}"
 MAX_CALL_SECONDS = int(os.environ.get("MAX_CALL_SECONDS", "900"))
 
@@ -453,7 +454,7 @@ def main():
     app.router.add_get("/health", health)
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
-    web.run_app(app, port=PORT)
+    web.run_app(app, host=HOST, port=PORT)
 
 
 if __name__ == "__main__":

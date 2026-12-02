@@ -11,28 +11,29 @@ Guest → WhatsApp → Meta "calls" webhook → nassayem.com/api/chatbot/whatsap
       ⇄ ElevenLabs agent WebSocket (same prompt + /api/voice/tools/* server tools)
 ```
 
-## Server requirements
+## Production (current)
 
-- Linux VPS with a **public IPv4** and **UDP open** (WebRTC uses random UDP ports).
-  PaaS without UDP (Vercel, Railway, Render) won't work.
-- A DNS name pointing at it (e.g. `voice.nassayem.com`) for HTTPS (Caddy gets the
-  certificate automatically; ports 80/443 open).
-- Docker + Docker Compose.
+- VPS `145.14.157.244` (Ubuntu 22.04), shared with other apps.
+- Code in `/opt/voice-bridge` (`bridge.py`, `venv/`, `.env` mode 600), systemd unit
+  `voice-bridge.service`, listening on `127.0.0.1:8090` only.
+- nginx site `/etc/nginx/sites-available/voice-bridge` for
+  `145-14-157-244.sslip.io` (free hostname that resolves to the IP — no DNS
+  change) → `127.0.0.1:8090`, Let's Encrypt cert via certbot (auto-renews).
+- Call audio uses random UDP ports — keep UDP open if a firewall is enabled.
 
-## Deploy
+Update after changing `bridge.py`:
 
 ```bash
-git clone … && cd nassayem-website/voice-bridge
-cat > .env <<'ENV'
-WHATSAPP_ACCESS_TOKEN=…
-WHATSAPP_PHONE_NUMBER_ID=701862303001191
-ELEVENLABS_API_KEY=…
-ELEVENLABS_AGENT_ID=agent_9101m8tgp7z2fn8rpkh51p4b8srt
-VOICE_BRIDGE_SECRET=…   # same value as VOICE_TOOLS_SECRET on Vercel
-ENV
-BRIDGE_DOMAIN=voice.nassayem.com docker compose up -d --build
-curl https://voice.nassayem.com/health
+scp voice-bridge/bridge.py root@145.14.157.244:/opt/voice-bridge/
+ssh root@145.14.157.244 'systemctl restart voice-bridge && journalctl -u voice-bridge -n 20 --no-pager'
 ```
+
+Logs: `journalctl -u voice-bridge -f` · Health: `https://145-14-157-244.sslip.io/health`
+
+`.env` keys: WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, ELEVENLABS_API_KEY,
+ELEVENLABS_AGENT_ID, VOICE_BRIDGE_SECRET (= VOICE_TOOLS_SECRET on Vercel),
+HOST=127.0.0.1, PORT=8090. `docker-compose.yml` / `Dockerfile` are an
+alternative for a dedicated Docker host.
 
 ## Switch calls on / off
 
