@@ -22,7 +22,11 @@ type PageProps = {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { locale } = await params;
   const isEn = locale === "en";
+  const title = isEn
+    ? "Nassayem Salalah | Hotel Apartments & Furnished Rentals"
+    : "نسائم صلالة | شقق فندقية ومفروشة للإيجار اليومي والشهري";
   return {
+    title: { absolute: title },
     alternates: {
       canonical: `https://www.nassayem.com/${locale}`,
       languages: {
@@ -33,13 +37,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     },
     openGraph: {
       locale: isEn ? "en_US" : "ar_OM",
-      title: isEn
-        ? "Nassayem Salalah | Premium Property Rentals in Oman"
-        : "نسائم صلالة | تأجير عقارات فاخرة في عُمان",
+      title,
       description: isEn
         ? "Book luxury apartments, family suites, and premium properties in Salalah, Dhofar. Secure your Khareef vacation rental today."
         : "احجز شققاً فاخرة وأجنحة عائلية وعقارات متميزة في صلالة، ظفار. احجز إقامتك في الخريف اليوم.",
     },
+    twitter: { title },
   };
 }
 

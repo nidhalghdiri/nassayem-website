@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://www.nassayem.com"),
   title: {
     template: "%s | Nassayem Salalah",
-    default: "Nassayem Salalah | Premium Property Rentals in Oman",
+    default: "Nassayem Salalah | Hotel Apartments & Furnished Rentals",
   },
   description:
     "Book luxury apartments, family suites, and premium properties in Salalah, Dhofar. Secure your Khareef vacation rental today.",
@@ -69,7 +69,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Nassayem Salalah | Premium Property Rentals in Oman",
+    title: "Nassayem Salalah | Hotel Apartments & Furnished Rentals",
     description:
       "Book luxury apartments and premium properties in Salalah, Dhofar.",
     images: ["https://www.nassayem.com/images/hero.png"],
