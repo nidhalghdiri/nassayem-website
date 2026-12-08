@@ -12,6 +12,8 @@ import prisma from "@/lib/prisma";
 import {
   requirePurchaseRequestUser,
   requirePurchaseRequestCreator,
+  gmEmployeeIdFor,
+  type WebsiteDecisionStage,
   getPurchaseRequestLocationScope,
 } from "@/lib/purchaseRequestAccess";
 import {
@@ -58,6 +60,11 @@ export async function decidePurchaseRequestAction(input: {
   requestNumber: string;
   decision: "approve" | "reject";
   note?: string;
+  /**
+   * The stage being decided: "supervisor" (default) or "gm". NetSuite refuses
+   * the decision with INVALID_STATUS unless the request is at that stage.
+   */
+  stage?: WebsiteDecisionStage;
 }): Promise<DecisionActionResult> {
   let user;
   try {
@@ -76,6 +83,17 @@ export async function decidePurchaseRequestAction(input: {
   }
   if (input.decision !== "approve" && input.decision !== "reject") {
     return { ok: false, code: "INVALID_PARAMS", error: "Invalid decision" };
+  }
+
+  const stage: WebsiteDecisionStage = input.stage === "gm" ? "gm" : "supervisor";
+  // Only users mapped to the general manager's NetSuite employee decide the GM stage.
+  const gmEmployeeId = stage === "gm" ? gmEmployeeIdFor(user.id) : null;
+  if (stage === "gm" && !gmEmployeeId) {
+    return {
+      ok: false,
+      code: "FORBIDDEN",
+      error: "Only the general manager can decide at this stage",
+    };
   }
 
   const note = input.note?.trim() ?? "";
@@ -115,6 +133,8 @@ export async function decidePurchaseRequestAction(input: {
       note: note || undefined,
       actorName: user.name || user.email,
       actorRef: user.id,
+      stage,
+      ...(gmEmployeeId ? { actorEmployeeId: gmEmployeeId } : {}),
       ...(locationScope ? { locationIds: locationScope } : {}),
     });
   } catch (err) {

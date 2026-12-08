@@ -437,6 +437,10 @@ export type DecidePurchaseRequestParams = {
   actorName: string;
   /** The deciding website user's AdminUser.id. */
   actorRef: string;
+  /** Which stage is decided. Default "supervisor". */
+  stage?: "supervisor" | "gm";
+  /** GM stage only: the NetSuite employee recorded as the approver. */
+  actorEmployeeId?: string;
   /**
    * Building scoping. Supervisors currently see all buildings, so callers
    * leave this unset — NetSuite then skips the location check. Kept here so
@@ -487,6 +491,8 @@ export async function decidePurchaseRequest(
     note: note || undefined,
     actorName: params.actorName,
     actorRef: params.actorRef,
+    stage: params.stage && params.stage !== "supervisor" ? params.stage : undefined,
+    actorEmployeeId: params.stage === "gm" ? params.actorEmployeeId : undefined,
     locationIds: params.locationIds?.length ? params.locationIds.join(",") : undefined,
   });
 

@@ -34,7 +34,7 @@ export default function PurchaseRequestFilters({
 
   const apply = (next: { buildingId?: string; from?: string; to?: string }) => {
     const qs = new URLSearchParams();
-    if (current.tab !== "pending") qs.set("tab", current.tab);
+    qs.set("tab", current.tab);
     const b = next.buildingId ?? buildingId;
     const f = next.from ?? from;
     const t = next.to ?? to;

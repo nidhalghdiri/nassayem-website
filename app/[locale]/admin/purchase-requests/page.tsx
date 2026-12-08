@@ -4,8 +4,9 @@ import prisma from "@/lib/prisma";
 import { buildingLabel } from "@/lib/buildingLabel";
 import {
   canCreatePurchaseRequests,
-  canDecidePurchaseRequests,
   canViewPurchaseRequest,
+  decidableStage,
+  gmEmployeeIdFor,
   getPurchaseRequestUser,
   ownRequestsOnly,
 } from "@/lib/purchaseRequestAccess";
@@ -24,11 +25,11 @@ import PurchaseRequestDetailModal from "@/components/admin/purchase-requests/Pur
 import NewPurchaseRequestModal from "@/components/admin/purchase-requests/NewPurchaseRequestModal";
 
 /**
- * Supervisor approval of NetSuite purchase requests.
+ * Supervisor and general manager approval of NetSuite purchase requests.
  *
- * Supervisors have no NetSuite access, so the Supervisor step of the
- * Supervisor → Accounts → GM chain happens here. Accounts and the GM decide
- * inside NetSuite.
+ * Of the Supervisor → Accounts → GM chain, the Supervisor and GM steps are
+ * decided here (the GM only by users mapped in GM_EMPLOYEE_IDS). Accounts
+ * decides inside NetSuite.
  *
  * force-dynamic because every row comes from a live NetSuite call and the page
  * must never be prerendered or cached — see also the `decide` GET, which is
@@ -38,10 +39,11 @@ export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 25;
 
-type TabKey = "pending" | "approved-by-me" | "rejected" | "all";
+type TabKey = "pending" | "pending-gm" | "approved-by-me" | "rejected" | "all";
 
-const TABS: { key: TabKey; en: string; ar: string }[] = [
+const TABS: { key: TabKey; en: string; ar: string; gmOnly?: boolean }[] = [
   { key: "pending", en: "Pending", ar: "قيد الانتظار" },
+  { key: "pending-gm", en: "Pending GM", ar: "بانتظار المدير العام", gmOnly: true },
   { key: "approved-by-me", en: "Approved by me", ar: "اعتمدتها" },
   { key: "rejected", en: "Rejected", ar: "مرفوضة" },
   { key: "all", en: "All", ar: "الكل" },
@@ -52,6 +54,8 @@ function statusForTab(tab: TabKey): PurchaseRequestStatus | "all" {
   switch (tab) {
     case "pending":
       return "pending_supervisor";
+    case "pending-gm":
+      return "pending_gm";
     case "rejected":
       return "rejected";
     // "Approved by me" is filtered locally against the website audit log, so it
@@ -159,8 +163,11 @@ export default async function PurchaseRequestsAdminPage({
     redirect(`/${locale}/admin`);
   }
 
+  const isGm = !!gmEmployeeIdFor(adminUser.id);
+  // The general manager lands on their own queue; the GM tab is theirs only.
   const tab: TabKey =
-    TABS.find((t) => t.key === sp.tab)?.key ?? "pending";
+    TABS.find((t) => t.key === sp.tab && (!t.gmOnly || isGm))?.key ??
+    (isGm ? "pending-gm" : "pending");
   const buildingId = sp.buildingId?.trim() || "";
   const from = cleanDate(sp.from);
   const to = cleanDate(sp.to);
@@ -211,7 +218,7 @@ export default async function PurchaseRequestsAdminPage({
 
   if (!isPurchaseRequestApiConfigured()) {
     return (
-      <PageShell isEn={isEn} locale={locale} tab={tab} counts={null} ownOnly={ownOnly} canCreate={canCreate}>
+      <PageShell isEn={isEn} locale={locale} tab={tab} counts={null} ownOnly={ownOnly} canCreate={canCreate} isGm={isGm}>
         <NotConfiguredState isEn={isEn} />
       </PageShell>
     );
@@ -237,7 +244,7 @@ export default async function PurchaseRequestsAdminPage({
     const failedAuth = loaded.find((r) => !r.ok && r.code !== "NOT_FOUND");
     if (failedAuth && !failedAuth.ok) {
       return (
-        <PageShell isEn={isEn} locale={locale} tab={tab} counts={null} ownOnly={ownOnly} canCreate={canCreate}>
+        <PageShell isEn={isEn} locale={locale} tab={tab} counts={null} ownOnly={ownOnly} canCreate={canCreate} isGm={isGm}>
           <ApiErrorState failure={failedAuth} isEn={isEn} />
         </PageShell>
       );
@@ -273,7 +280,7 @@ export default async function PurchaseRequestsAdminPage({
 
     if (!listResult.ok) {
       return (
-        <PageShell isEn={isEn} locale={locale} tab={tab} counts={null} ownOnly={ownOnly} canCreate={canCreate}>
+        <PageShell isEn={isEn} locale={locale} tab={tab} counts={null} ownOnly={ownOnly} canCreate={canCreate} isGm={isGm}>
           <ApiErrorState failure={listResult} isEn={isEn} />
         </PageShell>
       );
@@ -311,7 +318,9 @@ export default async function PurchaseRequestsAdminPage({
     }
   }
 
-  const pendingCount = !ownOnly && tab === "pending" ? total : null;
+  const pendingCount =
+    !ownOnly && (tab === "pending" || tab === "pending-gm") ? total : null;
+  const stage = detail ? decidableStage(adminUser, detail.status) : null;
 
   return (
     <PageShell
@@ -321,6 +330,7 @@ export default async function PurchaseRequestsAdminPage({
       counts={pendingCount}
       ownOnly={ownOnly}
       canCreate={canCreate}
+      isGm={isGm}
       filters={
         ownOnly ? undefined : (
           <PurchaseRequestFilters
@@ -353,13 +363,10 @@ export default async function PurchaseRequestsAdminPage({
           failure={detailFailure}
           isEn={isEn}
           locale={locale}
-          /* Only pending_supervisor is actionable on the website, never by
-             maintenance, and never on a request you raised yourself. */
-          canDecide={
-            canDecidePurchaseRequests(adminUser.role) &&
-            !detailIsMine &&
-            detail?.status === "pending_supervisor"
-          }
+          /* pending_supervisor (any deciding role) and pending_gm (the GM
+             only) are actionable here — never by maintenance, and never on a
+             request you raised yourself. */
+          stage={detailIsMine ? null : stage}
           closeHref={buildListHref(locale, { tab, buildingId, from, to, page: pageIndex })}
         />
       )}
@@ -388,7 +395,7 @@ function buildListHref(
   },
 ): string {
   const qs = new URLSearchParams();
-  if (opts.tab !== "pending") qs.set("tab", opts.tab);
+  qs.set("tab", opts.tab);
   if (opts.buildingId) qs.set("buildingId", opts.buildingId);
   if (opts.from) qs.set("from", opts.from);
   if (opts.to) qs.set("to", opts.to);
@@ -406,6 +413,7 @@ function PageShell({
   filters,
   ownOnly,
   canCreate,
+  isGm,
   children,
 }: {
   isEn: boolean;
@@ -416,6 +424,8 @@ function PageShell({
   /** Maintenance: own requests only, so no status tabs. */
   ownOnly: boolean;
   canCreate: boolean;
+  /** The general manager also gets the "Pending GM" tab. */
+  isGm: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -432,7 +442,7 @@ function PageShell({
             ? isEn
               ? "The purchase requests you have raised and where they are in approval"
               : "طلبات الشراء التي قدمتها وحالة اعتمادها"
-            : counts !== null && tab === "pending"
+            : counts !== null && (tab === "pending" || tab === "pending-gm")
             ? isEn
               ? `${counts} request${counts === 1 ? "" : "s"} waiting for your approval`
               : `${counts} طلب بانتظار اعتمادك`
@@ -453,7 +463,7 @@ function PageShell({
 
       {!ownOnly && (
       <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-        {TABS.map((t) => {
+        {TABS.filter((t) => !t.gmOnly || isGm).map((t) => {
           const isActive = t.key === tab;
           return (
             <Link

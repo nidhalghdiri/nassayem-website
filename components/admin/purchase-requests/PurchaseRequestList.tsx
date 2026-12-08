@@ -59,7 +59,7 @@ export default function PurchaseRequestList({
 }: Props) {
   const hrefFor = (row: PurchaseRequestRow) => {
     const qs = new URLSearchParams();
-    if (tab !== "pending") qs.set("tab", tab);
+    qs.set("tab", tab);
     if (buildingId) qs.set("buildingId", buildingId);
     if (from) qs.set("from", from);
     if (to) qs.set("to", to);
@@ -70,7 +70,7 @@ export default function PurchaseRequestList({
 
   const pageHref = (nextPage: number) => {
     const qs = new URLSearchParams();
-    if (tab !== "pending") qs.set("tab", tab);
+    qs.set("tab", tab);
     if (buildingId) qs.set("buildingId", buildingId);
     if (from) qs.set("from", from);
     if (to) qs.set("to", to);
@@ -87,7 +87,7 @@ export default function PurchaseRequestList({
           {isEn ? "No purchase requests" : "لا توجد طلبات شراء"}
         </p>
         <p className="text-sm text-gray-500 mt-1">
-          {tab === "pending"
+          {tab === "pending" || tab === "pending-gm"
             ? isEn
               ? "Nothing is waiting for your approval right now."
               : "لا يوجد شيء بانتظار اعتمادك حاليًا."

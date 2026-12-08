@@ -30,6 +30,39 @@ export function canCreatePurchaseRequests(role: string | null | undefined): bool
   return (PURCHASE_REQUEST_CREATOR_ROLES as readonly string[]).includes(role ?? "");
 }
 
+/**
+ * The general manager approves the GM stage on the website. NetSuite records
+ * that decision against a NetSuite employee (custrecord_pur_req_gm_by), so
+ * each website user allowed to act as GM is mapped to their employee id.
+ * Only these users can decide a request at pending_gm.
+ */
+const GM_EMPLOYEE_IDS: Record<string, string> = {
+  // وضاح عبد الرقيب (MANAGER) → NetSuite employee 33
+  "f8b05abd-25b3-4703-8784-7325c3debfe7": "33",
+};
+
+/** The NetSuite employee id this website user approves as GM, or null. */
+export function gmEmployeeIdFor(userId: string | null | undefined): string | null {
+  return (userId && GM_EMPLOYEE_IDS[userId]) || null;
+}
+
+/** The approval stages decided on the website. Accounts stays in NetSuite. */
+export type WebsiteDecisionStage = "supervisor" | "gm";
+
+/**
+ * The stage this user may decide for a request in `status`, or null.
+ * Supervisor stage: every role that may decide. GM stage: mapped GM users only.
+ */
+export function decidableStage(
+  user: Pick<AdminUser, "id" | "role">,
+  status: string | null | undefined,
+): WebsiteDecisionStage | null {
+  if (!canDecidePurchaseRequests(user.role)) return null;
+  if (status === "pending_supervisor") return "supervisor";
+  if (status === "pending_gm" && gmEmployeeIdFor(user.id)) return "gm";
+  return null;
+}
+
 /** Maintenance sees only the requests they raised themselves. */
 export function ownRequestsOnly(role: string | null | undefined): boolean {
   return role === "MAINTENANCE";

@@ -34,7 +34,11 @@ type Props = {
   failure: PurchaseRequestFailure | null;
   isEn: boolean;
   locale: string;
-  canDecide: boolean;
+  /**
+   * The stage this user may decide on this request (supervisor or the GM),
+   * or null when it cannot be decided here.
+   */
+  stage: "supervisor" | "gm" | null;
   closeHref: string;
 };
 
@@ -45,9 +49,10 @@ export default function PurchaseRequestDetailModal({
   failure,
   isEn,
   locale,
-  canDecide,
+  stage,
   closeHref,
 }: Props) {
+  const canDecide = stage !== null;
   const router = useRouter();
   const [dialog, setDialog] = useState<DialogMode>(null);
   const [note, setNote] = useState("");
@@ -87,6 +92,7 @@ export default function PurchaseRequestDetailModal({
         requestNumber: detail.number,
         decision,
         note: trimmed || undefined,
+        stage: stage ?? undefined,
       });
       if (result.ok) {
         setDialog(null);
@@ -370,8 +376,8 @@ export default function PurchaseRequestDetailModal({
               ) : (
                 <p className="text-xs text-gray-500 bg-white border border-gray-200 rounded-xl p-3">
                   {isEn
-                    ? "This request is not at the supervisor stage, so it cannot be decided here."
-                    : "هذا الطلب ليس في مرحلة المشرف، لذا لا يمكن اتخاذ قرار بشأنه هنا."}
+                    ? "This request is not waiting for your approval, so it cannot be decided here."
+                    : "هذا الطلب ليس بانتظار اعتمادك، لذا لا يمكن اتخاذ قرار بشأنه هنا."}
                 </p>
               )}
             </>
@@ -385,7 +391,11 @@ export default function PurchaseRequestDetailModal({
           mode={dialog}
           isEn={isEn}
           number={detail.number}
-          isFinal={detail.flow.length === 1}
+          /* The GM is always the last stage; the supervisor is last only
+             under the small limit (flow is just ["supervisor"]). */
+          isFinal={stage === "gm" || detail.flow.length === 1}
+          /* NetSuite keeps no GM approval note, so none is asked for. */
+          showApproveNote={stage !== "gm"}
           note={note}
           setNote={setNote}
           error={error}
@@ -404,6 +414,7 @@ function DecisionDialog({
   isEn,
   number,
   isFinal,
+  showApproveNote,
   note,
   setNote,
   error,
@@ -414,8 +425,10 @@ function DecisionDialog({
   mode: "approve" | "reject";
   isEn: boolean;
   number: string;
-  /** The supervisor's approval is the last one (request under 10 OMR). */
+  /** This approval is the last one (GM, or supervisor under 10 OMR). */
   isFinal: boolean;
+  /** Ask for an optional note on approve (not for the GM: NetSuite has no field). */
+  showApproveNote: boolean;
   note: string;
   setNote: (v: string) => void;
   error: string | null;
@@ -461,6 +474,7 @@ function DecisionDialog({
               : "سيتم رفض الطلب وتتوقف سلسلة الاعتماد هنا."}
         </p>
 
+        {(!isApprove || showApproveNote) && (
         <label className="block mt-4">
           <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">
             {isApprove
@@ -496,6 +510,7 @@ function DecisionDialog({
             {note.length}/{PURCHASE_REQUEST_NOTE_MAX}
           </span>
         </label>
+        )}
 
         {error && (
           <div className="mt-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
