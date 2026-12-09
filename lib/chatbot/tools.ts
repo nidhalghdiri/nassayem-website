@@ -30,6 +30,7 @@ import {
   checkNetsuiteAvailability,
   createNetsuiteReservation,
   isNetsuiteChatbotConfigured,
+  type NetsuiteCustomerBlocked,
 } from "@/lib/netsuite";
 import { createNetsuitePaymentLink } from "@/lib/netsuitePaymentLink";
 import {
@@ -1086,6 +1087,48 @@ const createLead = defineTool({
   },
 });
 
+// NetSuite refused the guest (blacklist). The model gets the exact text to send
+// and must stop: no retry, no other units or dates, no payment, no lead.
+function customerBlockedResult(
+  blocked: NetsuiteCustomerBlocked,
+  language: string | null | undefined,
+  settings: ChatbotSettings,
+) {
+  return {
+    reserved: false,
+    customer_blocked: true,
+    message_for_customer: language === "en" ? blocked.message : blocked.messageAr,
+    message_en: blocked.message,
+    message_ar: blocked.messageAr,
+    reception_phone: settings.contact_numbers.call_center,
+    next:
+      "Send the customer message_for_customer (or message_ar / message_en to match the language they write in), " +
+      `and suggest they contact reception at ${settings.contact_numbers.call_center}. ` +
+      "STOP the booking: do NOT call create_reservation again in this conversation, do NOT offer other units or dates, " +
+      "do NOT send a payment link or bank details, do NOT save a lead. Never say the guest is blocked or blacklisted, and do not explain why.",
+  };
+}
+
+/** A previous create_reservation in this conversation was refused as blocked. */
+async function conversationBlockedBefore(
+  conversationId: string,
+): Promise<NetsuiteCustomerBlocked | null> {
+  const rows = await prisma.chatbotMessage.findMany({
+    where: { conversationId, role: "TOOL", toolName: "create_reservation" },
+    select: { toolPayload: true },
+    orderBy: { createdAt: "desc" },
+  });
+  for (const row of rows) {
+    const result = (row.toolPayload as {
+      result?: { customer_blocked?: boolean; message_en?: string; message_ar?: string };
+    } | null)?.result;
+    if (result?.customer_blocked && result.message_en && result.message_ar) {
+      return { message: result.message_en, messageAr: result.message_ar };
+    }
+  }
+  return null;
+}
+
 const createReservation = defineTool({
   name: "create_reservation",
   description:
@@ -1106,6 +1149,16 @@ const createReservation = defineTool({
   }),
   execute: async (input, ctx) => {
     const settings = await getChatbotSettings();
+
+    // Once NetSuite refused this guest, the conversation never books again.
+    const blockedBefore = await conversationBlockedBefore(ctx.conversationId);
+    if (blockedBefore) {
+      const conv = await prisma.chatbotConversation.findUnique({
+        where: { id: ctx.conversationId },
+        select: { language: true },
+      });
+      return customerBlockedResult(blockedBefore, conv?.language, settings);
+    }
 
     let finalTotal = 0;
     // What the customer pays now: the first month for monthly stays, 50% for daily stays.
@@ -1249,6 +1302,37 @@ const createReservation = defineTool({
         forceDaily: forceDaily || false,
         conversationId: ctx.conversationId,
       });
+
+      if (!res.ok && res.blocked) {
+        console.warn(
+          "[chatbot] NetSuite refused a blocked guest — conversation:",
+          ctx.conversationId,
+          "phone:",
+          input.customer_phone,
+        );
+        // Logged for the reception team in /admin/chatbot/leads, closed as LOST
+        // so nobody calls the guest back to finish the booking.
+        await prisma.chatbotLead
+          .create({
+            data: {
+              conversationId: ctx.conversationId,
+              name: input.customer_name,
+              phone: input.customer_phone,
+              unitId: d.unit.id,
+              checkIn: startOfDay(parseISO(d.check_in)),
+              checkOut: startOfDay(parseISO(d.check_out)),
+              idNumber: input.id_passport,
+              status: "LOST",
+              notes: `رفض النظام (NetSuite) الحجز: العميل في القائمة السوداء (CUSTOMER_BLOCKED). لم يتم إنشاء حجز ولا رابط دفع. الهوية/الجواز: ${input.id_passport} · ${d.unit.titleAr}: ${d.check_in} ← ${d.check_out}. للعلم فقط — لا تعرض على العميل وحدات أو تواريخ أخرى.`,
+            },
+          })
+          .catch((err) => console.error("[chatbot] failed to log blocked guest:", err));
+        const conv = await prisma.chatbotConversation.findUnique({
+          where: { id: ctx.conversationId },
+          select: { language: true },
+        });
+        return customerBlockedResult(res.blocked, conv?.language, settings);
+      }
 
       if (!res.ok) {
         console.error("[chatbot] NetSuite reservation failed for unit:", d.unit.id, res.error);

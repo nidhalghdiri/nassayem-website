@@ -219,7 +219,10 @@ export async function callNetsuiteSuiteletJson<T>(
 
 async function callChatbotRestlet<T>(
   body: Record<string, unknown>,
-): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; data: T }
+  | { ok: false; error: string; code?: string; body?: Record<string, unknown> }
+> {
   if (!isNetsuiteChatbotConfigured()) {
     return { ok: false, error: "NetSuite chatbot RESTlet not configured" };
   }
@@ -262,10 +265,27 @@ export type NetsuiteReservationCreated = {
   reservationPdfUrl?: string;
 };
 
+/** NetSuite refuses reservations for blacklisted guests with this error. */
+export const NETSUITE_CUSTOMER_BLOCKED = "CUSTOMER_BLOCKED";
+
+/**
+ * The guest-facing refusal NetSuite sends with CUSTOMER_BLOCKED. Show it as is:
+ * never tell the guest they are blacklisted.
+ */
+export type NetsuiteCustomerBlocked = { message: string; messageAr: string };
+
+const CUSTOMER_BLOCKED_FALLBACK: NetsuiteCustomerBlocked = {
+  message: "Sorry, we can't complete this booking online. Please contact reception.",
+  messageAr: "عذراً، لا يمكن إتمام الحجز عبر الإنترنت. يرجى التواصل مع الاستقبال.",
+};
+
 /**
  * Creates a reservation in NetSuite. The RESTlet re-checks availability and
  * picks a free unit of the requested type itself (closest thing to atomicity
  * NetSuite gives us), returning the chosen unit code.
+ *
+ * When the guest is blacklisted (matched on customer, WhatsApp number or
+ * ID/passport), the result carries `blocked`: stop the booking, don't retry.
  */
 export async function createNetsuiteReservation(params: {
   netsuiteBuildingId?: string | null;
@@ -283,13 +303,29 @@ export async function createNetsuiteReservation(params: {
   forceDaily?: boolean;
   conversationId: string;
 }): Promise<
-  { ok: true; data: NetsuiteReservationCreated } | { ok: false; error: string }
+  | { ok: true; data: NetsuiteReservationCreated }
+  | { ok: false; error: string; blocked?: NetsuiteCustomerBlocked }
 > {
-  return callChatbotRestlet<NetsuiteReservationCreated>({
+  const res = await callChatbotRestlet<NetsuiteReservationCreated>({
     action: "create_reservation",
     source: "chatbot",
     ...params,
   });
+  if (res.ok) return res;
+  if (res.error === NETSUITE_CUSTOMER_BLOCKED || res.code === NETSUITE_CUSTOMER_BLOCKED) {
+    const body = res.body ?? {};
+    const text = (v: unknown, fallback: string) =>
+      typeof v === "string" && v.trim() ? v : fallback;
+    return {
+      ok: false,
+      error: NETSUITE_CUSTOMER_BLOCKED,
+      blocked: {
+        message: text(body.message, CUSTOMER_BLOCKED_FALLBACK.message),
+        messageAr: text(body.messageAr, CUSTOMER_BLOCKED_FALLBACK.messageAr),
+      },
+    };
+  }
+  return { ok: false, error: res.error };
 }
 
 /**
