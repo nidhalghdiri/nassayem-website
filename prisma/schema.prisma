@@ -1476,3 +1476,16 @@ model StayRating {
   @@index([status, createdAt])
   @@index([nsSyncStatus])
 }
+
+// Brokers who sign up through the printed QR code at /new-broker.
+// One row per phone number: a second sign-up with the same number updates it.
+model Broker {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String   @unique // digits only, with country code (e.g. 96899123456)
+  language  String   @default("ar")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+}
