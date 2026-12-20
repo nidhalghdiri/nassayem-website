@@ -143,19 +143,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         {!isAdmin && <Footer locale={locale} />}
         {!isAdmin && <ChatWidget locale={locale} />}
         <GoogleAnalytics gaId="G-JVX3CTNWVT" />
-        {/* Google Ads (gtag.js) */}
-        <Script
-          src="https://www.googletagmanager.com/gtag/js?id=AW-18162111437"
-          strategy="afterInteractive"
-        />
-        <Script id="google-ads-gtag" strategy="afterInteractive">
-          {`
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
-            gtag('config', 'AW-18162111437');
-          `}
-        </Script>
+        {/* Google Ads (AW-17490889277) is loaded through GTM-TPTZ95FT only. */}
       </body>
     </html>
   );
