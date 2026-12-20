@@ -1487,6 +1487,11 @@ model Broker {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Marked inactive by a manager in /admin/brokers (website only). Inactive
+  // brokers are not sent to NetSuite.
+  active     Boolean   @default(true)
+  inactiveAt DateTime?
+
   // NetSuite customrecord_ns_broker, written by the broker Suitelet.
   netsuiteId     String?
   nsSyncStatus   BrokerSyncStatus @default(PENDING)

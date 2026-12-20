@@ -16,7 +16,7 @@ export async function syncBrokerToNetsuite(id: string): Promise<boolean> {
   // Not set up yet: stay PENDING so the cron sends it once it is.
   if (!isBrokerSuiteletConfigured()) return false;
   const row = await prisma.broker.findUnique({ where: { id } });
-  if (!row || row.nsSyncStatus === "SYNCED") return false;
+  if (!row || !row.active || row.nsSyncStatus === "SYNCED") return false;
   const sentAt = row.updatedAt;
 
   let result: Awaited<ReturnType<typeof pushBrokerToNetsuite>>;

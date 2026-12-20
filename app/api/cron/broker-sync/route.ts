@@ -30,6 +30,7 @@ export async function GET(req: NextRequest) {
   const stalePending = new Date(Date.now() - 5 * 60 * 1000);
   const rows = await prisma.broker.findMany({
     where: {
+      active: true,
       nsSyncAttempts: { lt: MAX_BROKER_SYNC_ATTEMPTS },
       OR: [
         { nsSyncStatus: "FAILED" },

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { getCurrentAdminUser } from "@/lib/adminAuth";
 import { hasManagerAccess } from "@/lib/tasks/constants";
+import BrokerActions from "@/components/admin/BrokerActions";
 
 export const dynamic = "force-dynamic";
 
@@ -79,19 +80,27 @@ export default async function BrokersAdminPage({ params, searchParams }: PagePro
               <th className="px-4 py-3 text-start font-semibold">{isEn ? "Language" : "اللغة"}</th>
               <th className="px-4 py-3 text-start font-semibold">{isEn ? "Registered" : "تاريخ التسجيل"}</th>
               <th className="px-4 py-3 text-start font-semibold">NetSuite</th>
+              <th className="px-4 py-3 text-start font-semibold">{isEn ? "Actions" : "إجراءات"}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-gray-400">
+                <td colSpan={6} className="px-4 py-10 text-center text-gray-400">
                   {isEn ? "No brokers yet." : "لا يوجد وسطاء بعد."}
                 </td>
               </tr>
             ) : (
               rows.map((b) => (
-                <tr key={b.id}>
-                  <td className="px-4 py-3 font-medium text-gray-900">{b.name}</td>
+                <tr key={b.id} className={b.active ? "" : "bg-gray-50 text-gray-400"}>
+                  <td className="px-4 py-3 font-medium">
+                    <span className={b.active ? "text-gray-900" : "text-gray-400 line-through"}>{b.name}</span>
+                    {!b.active && (
+                      <span className="ms-2 rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600">
+                        {isEn ? "Inactive" : "غير نشط"}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <a href={`https://wa.me/${b.phone}`} target="_blank" rel="noopener noreferrer" dir="ltr" className="text-nassayem underline underline-offset-4">
                       +{b.phone}
@@ -111,6 +120,15 @@ export default async function BrokersAdminPage({ params, searchParams }: PagePro
                         </span>
                       );
                     })()}
+                  </td>
+                  <td className="px-4 py-3">
+                    <BrokerActions
+                      id={b.id}
+                      name={b.name}
+                      isEn={isEn}
+                      active={b.active}
+                      canSync={b.nsSyncStatus !== "SYNCED"}
+                    />
                   </td>
                 </tr>
               ))

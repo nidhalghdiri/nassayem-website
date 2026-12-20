@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Broker" ADD COLUMN "active" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN "inactiveAt" TIMESTAMP(3);
