@@ -442,6 +442,40 @@ export async function pushStayRatingToNetsuite(
   return result.ok ? { ok: true } : { ok: false, error: result.error };
 }
 
+export function isBrokerSuiteletConfigured(): boolean {
+  return !!(process.env.NETSUITE_BROKER_SUITELET_URL && process.env.NETSUITE_M2M_TOKEN);
+}
+
+/**
+ * Creates or updates a broker (customrecord_ns_broker) in NetSuite. The
+ * Suitelet looks the broker up by phone first, so a resend never makes a
+ * duplicate. Server-side only. Env: NETSUITE_BROKER_SUITELET_URL.
+ */
+export async function pushBrokerToNetsuite(broker: {
+  websiteId: string;
+  name: string;
+  /** Digits with country code, e.g. 96899123456. */
+  phone: string;
+}): Promise<{ ok: true; netsuiteId: string } | { ok: false; error: string }> {
+  if (!isBrokerSuiteletConfigured()) {
+    return { ok: false, error: "NetSuite broker Suitelet not configured" };
+  }
+  const result = await callNetsuiteSuiteletJson<{ ok: true; id: string | number }>(
+    process.env.NETSUITE_BROKER_SUITELET_URL || "",
+    {
+      action: "upsertBroker",
+      websiteId: broker.websiteId,
+      name: broker.name,
+      phone: broker.phone,
+    },
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  if (result.data.id == null || result.data.id === "") {
+    return { ok: false, error: "NetSuite did not return the broker id" };
+  }
+  return { ok: true, netsuiteId: String(result.data.id) };
+}
+
 export type NetsuiteMovement = {
   id: string;
   ref: string | null;

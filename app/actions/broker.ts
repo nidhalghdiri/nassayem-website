@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import prisma from "@/lib/prisma";
+import { syncBrokerToNetsuite } from "@/lib/broker";
 
 export type BrokerFormState = {
   status: "idle" | "success" | "error";
@@ -57,12 +58,28 @@ export async function submitBrokerForm(
     };
   }
 
+  const name = parsed.data.name;
+  let brokerId: string;
+  let needsSync: boolean;
   try {
-    await prisma.broker.upsert({
+    const existing = await prisma.broker.findUnique({
       where: { phone },
-      create: { name: parsed.data.name, phone, language: locale },
-      update: { name: parsed.data.name, language: locale },
+      select: { name: true, nsSyncStatus: true },
     });
+    // A new name has to reach NetSuite again; the same name already did.
+    const nameChanged = !!existing && existing.name !== name;
+    const broker = await prisma.broker.upsert({
+      where: { phone },
+      create: { name, phone, language: locale },
+      update: {
+        name,
+        language: locale,
+        ...(nameChanged ? { nsSyncStatus: "PENDING" as const, nsSyncAttempts: 0, nsSyncError: null } : {}),
+      },
+      select: { id: true, nsSyncStatus: true },
+    });
+    brokerId = broker.id;
+    needsSync = broker.nsSyncStatus !== "SYNCED";
   } catch (err) {
     console.error("[broker] save failed:", err);
     return {
@@ -71,6 +88,14 @@ export async function submitBrokerForm(
         ? "Sorry, something went wrong. Please try again."
         : "عذراً، حدث خطأ ما. يرجى المحاولة مرة أخرى.",
     };
+  }
+
+  // Saved: the broker sees success whatever NetSuite says. A failed push is
+  // retried by /api/cron/broker-sync.
+  if (needsSync) {
+    await syncBrokerToNetsuite(brokerId).catch((e) =>
+      console.error("[broker] NetSuite sync failed:", e),
+    );
   }
 
   return { status: "success", message: "" };

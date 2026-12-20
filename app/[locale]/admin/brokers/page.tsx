@@ -10,6 +10,12 @@ type PageProps = {
   searchParams: Promise<{ q?: string }>;
 };
 
+const SYNC_BADGE = {
+  SYNCED: { cls: "bg-green-100 text-green-700", en: "In NetSuite", ar: "في NetSuite" },
+  PENDING: { cls: "bg-amber-100 text-amber-700", en: "Sync pending", ar: "بانتظار المزامنة" },
+  FAILED: { cls: "bg-red-100 text-red-700", en: "Sync failed", ar: "فشلت المزامنة" },
+} as const;
+
 export default async function BrokersAdminPage({ params, searchParams }: PageProps) {
   const { locale } = await params;
   const { q } = await searchParams;
@@ -72,12 +78,13 @@ export default async function BrokersAdminPage({ params, searchParams }: PagePro
               <th className="px-4 py-3 text-start font-semibold">{isEn ? "Phone" : "الهاتف"}</th>
               <th className="px-4 py-3 text-start font-semibold">{isEn ? "Language" : "اللغة"}</th>
               <th className="px-4 py-3 text-start font-semibold">{isEn ? "Registered" : "تاريخ التسجيل"}</th>
+              <th className="px-4 py-3 text-start font-semibold">NetSuite</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-4 py-10 text-center text-gray-400">
+                <td colSpan={5} className="px-4 py-10 text-center text-gray-400">
                   {isEn ? "No brokers yet." : "لا يوجد وسطاء بعد."}
                 </td>
               </tr>
@@ -92,6 +99,19 @@ export default async function BrokersAdminPage({ params, searchParams }: PagePro
                   </td>
                   <td className="px-4 py-3 text-gray-600">{b.language === "en" ? "English" : "العربية"}</td>
                   <td className="px-4 py-3 text-gray-600">{fmt(b.createdAt)}</td>
+                  <td className="px-4 py-3">
+                    {(() => {
+                      const s = SYNC_BADGE[b.nsSyncStatus];
+                      return (
+                        <span
+                          title={b.nsSyncStatus === "FAILED" ? b.nsSyncError ?? undefined : b.netsuiteId ? `ID ${b.netsuiteId}` : undefined}
+                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.cls}`}
+                        >
+                          {isEn ? s.en : s.ar}
+                        </span>
+                      );
+                    })()}
+                  </td>
                 </tr>
               ))
             )}

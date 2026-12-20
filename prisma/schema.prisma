@@ -1487,5 +1487,19 @@ model Broker {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // NetSuite customrecord_ns_broker, written by the broker Suitelet.
+  netsuiteId     String?
+  nsSyncStatus   BrokerSyncStatus @default(PENDING)
+  nsSyncError    String?          @db.Text
+  nsSyncedAt     DateTime?
+  nsSyncAttempts Int              @default(0)
+
   @@index([createdAt])
+  @@index([nsSyncStatus])
+}
+
+enum BrokerSyncStatus {
+  PENDING // saved here, not yet in NetSuite (or changed since)
+  SYNCED
+  FAILED // retried by /api/cron/broker-sync
 }
