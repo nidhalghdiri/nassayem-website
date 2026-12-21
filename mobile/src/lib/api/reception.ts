@@ -102,3 +102,38 @@ export async function searchCustomers(q: string, signal?: AbortSignal) {
 export function fetchCustomer(id: string) {
   return apiRequest(`/customers/${encodeURIComponent(id)}`, { schema: CustomerDetailSchema });
 }
+
+// ── Front desk (check-in / check-out) ────────────────────────────────────────
+
+export const FrontDeskGuestSchema = ReservationSchema.extend({
+  phone: z.string().nullable(),
+  balance: z.number().nullable(),
+  blacklisted: z.boolean(),
+  done: z.boolean(),
+  daysLate: z.number(),
+});
+export type FrontDeskGuest = z.infer<typeof FrontDeskGuestSchema>;
+
+const Guests = z.array(FrontDeskGuestSchema);
+
+export const FrontDeskSchema = z.object({
+  date: z.string(),
+  tomorrow: z.string(),
+  buildings: z.array(BuildingSchema),
+  buildingId: z.string().nullable(),
+  lateCheckIn: Guests,
+  checkInToday: Guests,
+  checkInTomorrow: Guests,
+  lateCheckOut: Guests,
+  checkOutToday: Guests,
+  checkOutTomorrow: Guests,
+});
+export type FrontDesk = z.infer<typeof FrontDeskSchema>;
+
+export function fetchFrontDesk(buildingId: string | undefined, fresh = false) {
+  const params = new URLSearchParams();
+  if (buildingId) params.set('building', buildingId);
+  if (fresh) params.set('fresh', '1');
+  const query = params.toString();
+  return apiRequest(`/front-desk${query ? `?${query}` : ''}`, { schema: FrontDeskSchema });
+}

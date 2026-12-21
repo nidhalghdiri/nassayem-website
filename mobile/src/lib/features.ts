@@ -61,7 +61,7 @@ export type SoonFeature = Exclude<FeatureKey, 'tasks'>;
 
 export const FEATURES: Record<FeatureKey, { icon: LucideIcon; color: string; live: boolean }> = {
   reservations: { icon: CalendarDays, color: '#7c3aed', live: false },
-  checkInOut: { icon: KeyRound, color: '#0891b2', live: false },
+  checkInOut: { icon: KeyRound, color: '#0891b2', live: true },
   customers: { icon: Contact, color: '#2563eb', live: true },
   units: { icon: Building2, color: '#0d9488', live: true },
 
@@ -130,6 +130,7 @@ export function openFeature(key: FeatureKey) {
   if (key === 'tasks') router.navigate('/tasks');
   else if (key === 'messages') router.navigate('/messages');
   else if (key === 'notifications') router.push('/notifications');
+  else if (key === 'checkInOut') router.push('/front-desk');
   else if (key === 'units') router.push('/units');
   else if (key === 'customers') router.push('/customers');
   else router.push({ pathname: '/soon/[feature]', params: { feature: key } });

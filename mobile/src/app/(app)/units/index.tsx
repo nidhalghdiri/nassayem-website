@@ -2,10 +2,9 @@ import { router, Stack } from 'expo-router';
 import { Building2, Search } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, I18nManager, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
+import { FlatList, I18nManager, Pressable, RefreshControl, TextInput, View } from 'react-native';
 
-import { buildingLabel } from '@shared/buildingLabel';
-
+import { BuildingPicker } from '@/components/reception/building-picker';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { Text } from '@/components/ui/text';
@@ -58,28 +57,14 @@ export default function UnitsScreen() {
 
   const header = data ? (
     <View className="gap-3 pb-2">
-      {data.buildings.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-          {data.buildings.map((b) => (
-            <Chip
-              key={b.id}
-              label={buildingLabel(b, language === 'en')}
-              selected={b.id === data.buildingId}
-              onPress={() => {
-                setBuildingId(b.id);
-                setStatus(undefined);
-              }}
-            />
-          ))}
-        </ScrollView>
-      ) : data.buildings[0] ? (
-        <View className="flex-row items-center gap-2">
-          <Building2 size={18} color={colors.brand} />
-          <Text weight="semibold" className="text-base">
-            {buildingLabel(data.buildings[0], language === 'en')}
-          </Text>
-        </View>
-      ) : null}
+      <BuildingPicker
+        buildings={data.buildings}
+        value={data.buildingId}
+        onChange={(id) => {
+          setBuildingId(id);
+          setStatus(undefined);
+        }}
+      />
 
       <View className="flex-row gap-2">
         <StatTile label={t('reception.all')} value={units.length} color={colors.brand} selected={!status} onPress={() => setStatus(undefined)} />
@@ -205,20 +190,6 @@ function StatTile({
         {value}
       </Text>
       <Text className="text-xs text-muted" numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      className={`min-h-9 justify-center rounded-full border px-4 ${selected ? 'border-brand bg-brand' : 'border-border bg-surface active:bg-brand-50'}`}>
-      <Text weight="medium" className={`text-sm ${selected ? 'text-white' : 'text-ink'}`}>
         {label}
       </Text>
     </Pressable>

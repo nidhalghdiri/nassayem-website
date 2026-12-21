@@ -234,3 +234,88 @@ export function toAppCustomer(c: NsCustomer) {
     balance: c.balance,
   };
 }
+
+// ── Front desk (check-in / check-out) ────────────────────────────────────────
+
+export type NsFrontDeskReservation = NsReservation & {
+  phone: string | null;
+  balance: number | null;
+  blacklisted: boolean;
+};
+
+/** How far back to look for guests who never arrived or never left. */
+export const FRONT_DESK_LOOKBACK_DAYS = 30;
+
+export function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function daysBetween(fromIso: string, toIso: string): number {
+  return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86_400_000);
+}
+
+/** `netsuiteBuildingIds`: one id or a comma-separated list. */
+export function fetchFrontDesk(netsuiteBuildingIds: string, today: string, fresh = false) {
+  const key = `frontdesk|${netsuiteBuildingIds}|${today}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 60_000, () =>
+    callMobileSuitelet<{ reservations: NsFrontDeskReservation[] }>({
+      action: "front_desk",
+      buildingIds: netsuiteBuildingIds,
+      from: addDays(today, -FRONT_DESK_LOOKBACK_DAYS),
+      to: addDays(today, 1),
+    }),
+  );
+}
+
+/**
+ * Sorts reservations into what the front desk acts on. A reservation can be
+ * in two groups (arrives today and leaves tomorrow). Status codes:
+ * A pending check-in, B checked in, D checked out (C cancelled never arrives).
+ */
+export function groupFrontDesk(
+  rows: NsFrontDeskReservation[],
+  today: string,
+  buildings: Map<string, MobileBuilding>,
+) {
+  const tomorrow = addDays(today, 1);
+  const item = (r: NsFrontDeskReservation, extra: { done?: boolean; daysLate?: number } = {}) => ({
+    ...toAppReservation(r, buildings),
+    phone: r.phone,
+    balance: r.balance,
+    blacklisted: r.blacklisted,
+    done: extra.done ?? false,
+    daysLate: extra.daysLate ?? 0,
+  });
+  const byGuest = (a: { guestName: string | null }, b: { guestName: string | null }) =>
+    (a.guestName ?? "").localeCompare(b.guestName ?? "");
+  const waitingFirst = (a: { done: boolean; guestName: string | null }, b: { done: boolean; guestName: string | null }) =>
+    Number(a.done) - Number(b.done) || byGuest(a, b);
+  const mostLateFirst = (a: { daysLate: number }, b: { daysLate: number }) => b.daysLate - a.daysLate;
+
+  const s = (r: NsFrontDeskReservation) => r.statusCode;
+  return {
+    // Check-in date passed, guest never checked in.
+    lateCheckIn: rows
+      .filter((r) => s(r) === "A" && r.startDate && r.startDate < today)
+      .map((r) => item(r, { daysLate: daysBetween(r.startDate as string, today) }))
+      .sort(mostLateFirst),
+    checkInToday: rows
+      .filter((r) => r.startDate === today && (s(r) === "A" || s(r) === "B" || s(r) === "D"))
+      .map((r) => item(r, { done: s(r) !== "A" }))
+      .sort(waitingFirst),
+    checkInTomorrow: rows.filter((r) => r.startDate === tomorrow && s(r) === "A").map((r) => item(r)).sort(byGuest),
+    // Check-out date passed, guest still checked in.
+    lateCheckOut: rows
+      .filter((r) => s(r) === "B" && r.endDate && r.endDate < today)
+      .map((r) => item(r, { daysLate: daysBetween(r.endDate as string, today) }))
+      .sort(mostLateFirst),
+    checkOutToday: rows
+      .filter((r) => r.endDate === today && (s(r) === "B" || s(r) === "D"))
+      .map((r) => item(r, { done: s(r) === "D" }))
+      .sort(waitingFirst),
+    checkOutTomorrow: rows.filter((r) => r.endDate === tomorrow && s(r) === "B").map((r) => item(r)).sort(byGuest),
+  };
+}
