@@ -187,6 +187,7 @@ export function fetchCustomerDetail(customerId: string) {
 // ── App shapes ───────────────────────────────────────────────────────────────
 
 const RESERVATION_STATUS = { A: "PENDING", B: "CHECKED_IN", C: "CANCELLED", D: "CHECKED_OUT" } as const;
+
 // custitem_ns_property_status list ids.
 const UNIT_STATUS: Record<string, "VACANT" | "OCCUPIED" | "CLEANING"> = { "1": "VACANT", "2": "OCCUPIED", "3": "CLEANING" };
 
@@ -318,4 +319,63 @@ export function groupFrontDesk(
       .sort(waitingFirst),
     checkOutTomorrow: rows.filter((r) => r.endDate === tomorrow && s(r) === "B").map((r) => item(r)).sort(byGuest),
   };
+}
+
+// ── Reservations ─────────────────────────────────────────────────────────────
+
+export const RESERVATION_VIEWS = ["upcoming", "inhouse", "past"] as const;
+export type ReservationView = (typeof RESERVATION_VIEWS)[number];
+
+export function fetchReservations(netsuiteBuildingId: string, view: ReservationView, today: string, fresh = false) {
+  const key = `reservations|${netsuiteBuildingId}|${view}|${today}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 60_000, () =>
+    callMobileSuitelet<{ reservations: (NsReservation & { phone: string | null })[] }>({
+      action: "list_reservations",
+      buildingIds: netsuiteBuildingId,
+      view,
+      date: today,
+    }),
+  );
+}
+
+export type NsReservationDetail = {
+  id: string;
+  ref: string | null;
+  statusCode: NsReservationStatus | null;
+  customerId: string | null;
+  guestName: string | null;
+  buildingId: string;
+  startDate: string | null;
+  endDate: string | null;
+  createdAt: string | null;
+  cycle: string | null;
+  period: number | null;
+  salesPerson: string | null;
+  broker: string | null;
+  commissionAmount: number | null;
+  note: string | null;
+  total: number | null;
+  lines: { unitId: string | null; unitCode: string | null; amount: number | null }[];
+};
+
+export function fetchReservationDetail(id: string, fresh = false) {
+  const key = `reservation|${id}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 30_000, () =>
+    callMobileSuitelet<{
+      reservation: NsReservationDetail;
+      customer: {
+        phone: string | null;
+        balance: number | null;
+        blacklisted: boolean;
+        idPassport: string | null;
+        nationality: string | null;
+      } | null;
+    }>({ action: "reservation_detail", id }),
+  );
+}
+
+export function reservationStatus(code: NsReservationStatus | null) {
+  return code ? RESERVATION_STATUS[code] : "PENDING";
 }

@@ -1,6 +1,15 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { fetchCustomer, fetchFrontDesk, fetchUnit, fetchUnits, searchCustomers } from '@/lib/api/reception';
+import {
+  fetchCustomer,
+  fetchFrontDesk,
+  fetchReservation,
+  fetchReservations,
+  fetchUnit,
+  fetchUnits,
+  searchCustomers,
+  type ReservationView,
+} from '@/lib/api/reception';
 
 // NetSuite is slow and the server caches for a minute: keep data a minute too.
 const STALE_MS = 60_000;
@@ -56,6 +65,33 @@ export function useFrontDesk(buildingId: string | undefined) {
   async function refreshFresh() {
     const data = await fetchFrontDesk(buildingId, true);
     queryClient.setQueryData(queryKey, data);
+  }
+  return { ...query, refreshFresh };
+}
+
+export function useReservations(view: ReservationView, buildingId: string | undefined) {
+  const queryClient = useQueryClient();
+  const queryKey = ['reservations', view, buildingId ?? 'default'];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => fetchReservations(view, buildingId),
+    staleTime: STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+  /** Pull-to-refresh: skips the server cache too. */
+  async function refreshFresh() {
+    const data = await fetchReservations(view, buildingId, true);
+    queryClient.setQueryData(queryKey, data);
+  }
+  return { ...query, refreshFresh };
+}
+
+export function useReservation(id: string) {
+  const queryClient = useQueryClient();
+  const queryKey = ['reservation', id];
+  const query = useQuery({ queryKey, queryFn: () => fetchReservation(id), staleTime: 30_000 });
+  async function refreshFresh() {
+    queryClient.setQueryData(queryKey, await fetchReservation(id, true));
   }
   return { ...query, refreshFresh };
 }

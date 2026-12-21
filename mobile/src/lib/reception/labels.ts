@@ -53,3 +53,22 @@ export function whatsappUrl(phone: string): string | null {
   if (digits.length === 8) digits = `968${digits}`;
   return digits.length >= 10 ? `https://wa.me/${digits}` : null;
 }
+
+/** Whole days from one "YYYY-MM-DD" to another. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** "Tue 23 Dec" — weekday + day for date headers. */
+export function formatWeekday(iso: string, language: Language): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Intl.DateTimeFormat(LOCALE[language], { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(
+    new Date(Date.UTC(y, m - 1, d)),
+  );
+}
+
+/** "Tuesday" for a "YYYY-MM-DD". */
+export function formatWeekdayName(iso: string, language: Language): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Intl.DateTimeFormat(LOCALE[language], { timeZone: 'UTC', weekday: 'long' }).format(new Date(Date.UTC(y, m - 1, d)));
+}

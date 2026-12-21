@@ -22,6 +22,10 @@ function openCustomer(r: Reservation) {
   if (r.customerId) router.push({ pathname: '/customers/[id]', params: { id: r.customerId } });
 }
 
+function openReservation(r: Reservation) {
+  router.push({ pathname: '/reservations/[id]', params: { id: r.id } });
+}
+
 export default function UnitDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const query = useUnit(id);
@@ -75,7 +79,7 @@ function UnitBody({ data }: { data: UnitDetail }) {
       <Section title={t('reception.currentGuest')}>
         {current ? (
           <>
-            <ReservationRow reservation={current} show="guest" />
+            <ReservationRow reservation={current} show="guest" onPress={() => openReservation(current)} />
             {current.customerId ? (
               <Button label={t('reception.viewCustomer')} variant="secondary" onPress={() => openCustomer(current)} />
             ) : null}
@@ -87,7 +91,7 @@ function UnitBody({ data }: { data: UnitDetail }) {
 
       <Section title={t('reception.upcoming')}>
         {upcoming.length ? (
-          upcoming.map((r) => <ReservationRow key={r.id} reservation={r} show="guest" onPress={() => openCustomer(r)} />)
+          upcoming.map((r) => <ReservationRow key={r.id} reservation={r} show="guest" onPress={() => openReservation(r)} />)
         ) : (
           <Text className="text-sm text-muted">{t('reception.none')}</Text>
         )}
@@ -95,7 +99,7 @@ function UnitBody({ data }: { data: UnitDetail }) {
 
       <Section title={t('reception.pastStays')}>
         {past.length ? (
-          past.map((r) => <ReservationRow key={r.id} reservation={r} show="guest" onPress={() => openCustomer(r)} />)
+          past.map((r) => <ReservationRow key={r.id} reservation={r} show="guest" onPress={() => openReservation(r)} />)
         ) : (
           <Text className="text-sm text-muted">{t('reception.none')}</Text>
         )}

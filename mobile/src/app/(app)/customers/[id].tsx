@@ -107,7 +107,7 @@ function CustomerBody({ data }: { data: CustomerDetail }) {
               key={r.id}
               reservation={r}
               show="unit"
-              onPress={r.unitId ? () => router.push({ pathname: '/units/[id]', params: { id: r.unitId! } }) : undefined}
+              onPress={() => router.push({ pathname: '/reservations/[id]', params: { id: r.id } })}
             />
           ))
         ) : (

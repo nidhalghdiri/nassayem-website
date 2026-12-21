@@ -21,6 +21,8 @@ export default function AppLayout() {
         <Stack.Screen name="customers/index" options={{ title: '' }} />
         <Stack.Screen name="customers/[id]" options={{ title: '' }} />
         <Stack.Screen name="front-desk/index" options={{ title: '' }} />
+        <Stack.Screen name="reservations/index" options={{ title: '' }} />
+        <Stack.Screen name="reservations/[id]" options={{ title: '' }} />
       </Stack>
     </SideMenuProvider>
   );

@@ -279,8 +279,7 @@ function GuestRow({ guest: g, tone, mode }: { guest: FrontDeskGuest; tone: Tone;
   return (
     <Pressable
       accessibilityRole="button"
-      disabled={!g.customerId}
-      onPress={() => g.customerId && router.push({ pathname: '/customers/[id]', params: { id: g.customerId } })}
+      onPress={() => router.push({ pathname: '/reservations/[id]', params: { id: g.id } })}
       className="flex-row items-center gap-3 rounded-2xl bg-surface p-3 active:opacity-80"
       style={[shadow.card, { borderStartWidth: 4, borderStartColor: color }, tone === 'done' ? { opacity: 0.7 } : null]}>
       <View className="min-w-14 items-center justify-center rounded-xl px-2 py-2.5" style={{ backgroundColor: tint(color, 0.1) }}>

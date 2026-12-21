@@ -137,3 +137,62 @@ export function fetchFrontDesk(buildingId: string | undefined, fresh = false) {
   const query = params.toString();
   return apiRequest(`/front-desk${query ? `?${query}` : ''}`, { schema: FrontDeskSchema });
 }
+
+// ── Reservations ─────────────────────────────────────────────────────────────
+
+export type ReservationView = 'upcoming' | 'inhouse' | 'past';
+
+export const ReservationListItemSchema = ReservationSchema.extend({ phone: z.string().nullable() });
+export type ReservationListItem = z.infer<typeof ReservationListItemSchema>;
+
+export const ReservationListSchema = z.object({
+  date: z.string(),
+  view: z.enum(['upcoming', 'inhouse', 'past']),
+  buildings: z.array(BuildingSchema),
+  buildingId: z.string().nullable(),
+  reservations: z.array(ReservationListItemSchema),
+});
+export type ReservationList = z.infer<typeof ReservationListSchema>;
+
+export const ReservationDetailSchema = z.object({
+  reservation: z.object({
+    id: z.string(),
+    ref: z.string().nullable(),
+    status: ReservationStatusSchema,
+    customerId: z.string().nullable(),
+    guestName: z.string().nullable(),
+    building: BuildingSchema,
+    startDate: z.string().nullable(),
+    endDate: z.string().nullable(),
+    createdAt: z.string().nullable(),
+    cycle: z.string().nullable(),
+    period: z.number().nullable(),
+    salesPerson: z.string().nullable(),
+    broker: z.string().nullable(),
+    commissionAmount: z.number().nullable(),
+    note: z.string().nullable(),
+    total: z.number().nullable(),
+    lines: z.array(z.object({ unitId: z.string().nullable(), unitCode: z.string().nullable(), amount: z.number().nullable() })),
+  }),
+  customer: z
+    .object({
+      phone: z.string().nullable(),
+      balance: z.number().nullable(),
+      blacklisted: z.boolean(),
+      idPassport: z.string().nullable(),
+      nationality: z.string().nullable(),
+    })
+    .nullable(),
+});
+export type ReservationDetail = z.infer<typeof ReservationDetailSchema>;
+
+export function fetchReservations(view: ReservationView, buildingId: string | undefined, fresh = false) {
+  const params = new URLSearchParams({ view });
+  if (buildingId) params.set('building', buildingId);
+  if (fresh) params.set('fresh', '1');
+  return apiRequest(`/reservations?${params.toString()}`, { schema: ReservationListSchema });
+}
+
+export function fetchReservation(id: string, fresh = false) {
+  return apiRequest(`/reservations/${encodeURIComponent(id)}${fresh ? '?fresh=1' : ''}`, { schema: ReservationDetailSchema });
+}
