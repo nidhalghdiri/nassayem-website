@@ -123,7 +123,7 @@ export default function HomeScreen() {
 
 function SectionCard({ section, fact }: { section: SectionKey; fact?: { label: string; warn?: string } }) {
   const { t } = useTranslation();
-  const { icon: Icon, color, features } = SECTIONS[section];
+  const { icon: Icon, color } = SECTIONS[section];
   const title = t(`sections.${section}.title`);
   return (
     <Pressable
@@ -141,9 +141,6 @@ function SectionCard({ section, fact }: { section: SectionKey; fact?: { label: s
 
       <Text weight="bold" className="mt-4 text-xl" numberOfLines={1}>
         {title}
-      </Text>
-      <Text className="mt-1 text-xs leading-5 text-muted" numberOfLines={2}>
-        {features.map((key) => t(`features.${key}.title`)).join(' · ')}
       </Text>
 
       {fact ? (
