@@ -3,11 +3,14 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import {
   fetchCustomer,
   fetchFrontDesk,
+  fetchPayment,
+  fetchPayments,
   fetchReservation,
   fetchReservations,
   fetchUnit,
   fetchUnits,
   searchCustomers,
+  type PaymentRange,
   type ReservationView,
 } from '@/lib/api/reception';
 
@@ -92,6 +95,32 @@ export function useReservation(id: string) {
   const query = useQuery({ queryKey, queryFn: () => fetchReservation(id), staleTime: 30_000 });
   async function refreshFresh() {
     queryClient.setQueryData(queryKey, await fetchReservation(id, true));
+  }
+  return { ...query, refreshFresh };
+}
+
+export function usePayments(range: PaymentRange, buildingId: string | undefined) {
+  const queryClient = useQueryClient();
+  const queryKey = ['payments', range, buildingId ?? 'default'];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => fetchPayments(range, buildingId),
+    staleTime: STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+  /** Pull-to-refresh: skips the server cache too. */
+  async function refreshFresh() {
+    queryClient.setQueryData(queryKey, await fetchPayments(range, buildingId, true));
+  }
+  return { ...query, refreshFresh };
+}
+
+export function usePayment(id: string) {
+  const queryClient = useQueryClient();
+  const queryKey = ['payment', id];
+  const query = useQuery({ queryKey, queryFn: () => fetchPayment(id), staleTime: 30_000 });
+  async function refreshFresh() {
+    queryClient.setQueryData(queryKey, await fetchPayment(id, true));
   }
   return { ...query, refreshFresh };
 }

@@ -196,3 +196,67 @@ export function fetchReservations(view: ReservationView, buildingId: string | un
 export function fetchReservation(id: string, fresh = false) {
   return apiRequest(`/reservations/${encodeURIComponent(id)}${fresh ? '?fresh=1' : ''}`, { schema: ReservationDetailSchema });
 }
+
+// ── Customer payments ────────────────────────────────────────────────────────
+
+export type PaymentRange = 'today' | 'week' | 'month';
+
+export const PaymentKindSchema = z.enum(['CASH', 'CARD', 'TRANSFER', 'CHEQUE', 'OTHER']);
+export type PaymentKind = z.infer<typeof PaymentKindSchema>;
+
+export const PaymentSchema = z.object({
+  id: z.string(),
+  ref: z.string().nullable(),
+  date: z.string().nullable(),
+  amount: z.number(),
+  kind: PaymentKindSchema,
+  method: z.string().nullable(),
+  account: z.string().nullable(),
+  customerId: z.string().nullable(),
+  customerName: z.string().nullable(),
+  note: z.string().nullable(),
+  txnRef: z.string().nullable(),
+  collectedBy: z.string().nullable(),
+});
+export type Payment = z.infer<typeof PaymentSchema>;
+
+export const PaymentListSchema = z.object({
+  date: z.string(),
+  range: z.enum(['today', 'week', 'month']),
+  from: z.string(),
+  to: z.string(),
+  buildings: z.array(BuildingSchema),
+  buildingId: z.string().nullable(),
+  summary: z.object({
+    total: z.number(),
+    count: z.number(),
+    byKind: z.array(z.object({ kind: PaymentKindSchema, total: z.number(), count: z.number() })),
+  }),
+  payments: z.array(PaymentSchema),
+});
+export type PaymentList = z.infer<typeof PaymentListSchema>;
+
+export const PaymentDetailSchema = z.object({
+  payment: PaymentSchema.extend({
+    memo: z.string().nullable(),
+    building: BuildingSchema,
+    applied: z.array(
+      z.object({ ref: z.string().nullable(), date: z.string().nullable(), total: z.number().nullable(), amount: z.number() }),
+    ),
+    unapplied: z.number().nullable(),
+    hasReceipt: z.boolean(),
+  }),
+  customer: z.object({ phone: z.string().nullable(), balance: z.number().nullable(), blacklisted: z.boolean() }).nullable(),
+});
+export type PaymentDetail = z.infer<typeof PaymentDetailSchema>;
+
+export function fetchPayments(range: PaymentRange, buildingId: string | undefined, fresh = false) {
+  const params = new URLSearchParams({ range });
+  if (buildingId) params.set('building', buildingId);
+  if (fresh) params.set('fresh', '1');
+  return apiRequest(`/payments?${params.toString()}`, { schema: PaymentListSchema });
+}
+
+export function fetchPayment(id: string, fresh = false) {
+  return apiRequest(`/payments/${encodeURIComponent(id)}${fresh ? '?fresh=1' : ''}`, { schema: PaymentDetailSchema });
+}

@@ -1,5 +1,7 @@
 import type { Language } from '@/lib/api/schemas';
-import type { ReservationStatus, UnitStatus } from '@/lib/api/reception';
+import { Banknote, CreditCard, FileText, Landmark, Wallet, type LucideIcon } from 'lucide-react-native';
+
+import type { PaymentKind, ReservationStatus, UnitStatus } from '@/lib/api/reception';
 
 type Label = { en: string; ar: string; badge: string; color: string };
 
@@ -15,6 +17,15 @@ export const RESERVATION_STATUS: Record<ReservationStatus, Label> = {
   CHECKED_IN: { en: 'Checked in', ar: 'مقيم حالياً', badge: 'bg-blue-100 text-blue-700', color: '#1d4ed8' },
   CHECKED_OUT: { en: 'Checked out', ar: 'غادر', badge: 'bg-gray-100 text-gray-600', color: '#66797a' },
   CANCELLED: { en: 'Cancelled', ar: 'ملغي', badge: 'bg-red-100 text-red-700', color: '#c2410c' },
+};
+
+/** How the guest paid, grouped the way the cash drawer and bank are counted. */
+export const PAYMENT_KIND: Record<PaymentKind, { en: string; ar: string; color: string; icon: LucideIcon }> = {
+  CASH: { en: 'Cash', ar: 'نقداً', color: '#15803d', icon: Banknote },
+  CARD: { en: 'Card', ar: 'بطاقة', color: '#1d4ed8', icon: CreditCard },
+  TRANSFER: { en: 'Bank transfer', ar: 'تحويل بنكي', color: '#7c3aed', icon: Landmark },
+  CHEQUE: { en: 'Cheque', ar: 'شيك', color: '#b45309', icon: FileText },
+  OTHER: { en: 'Other', ar: 'أخرى', color: '#66797a', icon: Wallet },
 };
 
 export function unitStatusLabel(status: UnitStatus, language: Language) {

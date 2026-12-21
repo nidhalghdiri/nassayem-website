@@ -379,3 +379,102 @@ export function fetchReservationDetail(id: string, fresh = false) {
 export function reservationStatus(code: NsReservationStatus | null) {
   return code ? RESERVATION_STATUS[code] : "PENDING";
 }
+
+// ── Customer payments ────────────────────────────────────────────────────────
+
+export type NsPayment = {
+  id: string;
+  ref: string | null;
+  date: string | null;
+  time: string | null;
+  amount: number;
+  customerId: string | null;
+  customerName: string | null;
+  buildingId: string;
+  methodId: string | null;
+  method: string | null;
+  account: string | null;
+  note: string | null;
+  memo: string | null;
+  txnRef: string | null;
+  collectedBy: string | null;
+  status: string | null;
+};
+
+export type NsPaymentDetail = NsPayment & {
+  applied: { type: string | null; ref: string | null; date: string | null; total: number | null; amount: number }[];
+  unapplied: number | null;
+  hasReceipt: boolean;
+};
+
+export const PAYMENT_RANGES = ["today", "week", "month"] as const;
+export type PaymentRange = (typeof PAYMENT_RANGES)[number];
+
+/** First day of a range, counted back from today (week = last 7 days, month = since the 1st). */
+export function paymentRangeStart(range: PaymentRange, today: string): string {
+  if (range === "today") return today;
+  if (range === "week") return addDays(today, -6);
+  return `${today.slice(0, 8)}01`;
+}
+
+export function fetchPayments(netsuiteBuildingId: string, from: string, to: string, fresh = false) {
+  const key = `payments|${netsuiteBuildingId}|${from}|${to}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 60_000, () =>
+    callMobileSuitelet<{ payments: NsPayment[] }>({
+      action: "list_payments",
+      buildingIds: netsuiteBuildingId,
+      from,
+      to,
+    }),
+  );
+}
+
+export function fetchPaymentDetail(id: string, fresh = false) {
+  const key = `payment|${id}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 30_000, () =>
+    callMobileSuitelet<{
+      payment: NsPaymentDetail;
+      customer: { phone: string | null; balance: number | null; blacklisted: boolean } | null;
+    }>({ action: "payment_detail", id }),
+  );
+}
+
+// NetSuite payment method ids → how the front desk thinks about the money.
+const PAYMENT_KIND: Record<string, "CASH" | "CARD" | "TRANSFER" | "CHEQUE"> = {
+  "1": "CASH",
+  "3": "CARD", // Discover
+  "4": "CARD", // Master Card
+  "5": "CARD", // VISA
+  "6": "CARD", // American Express
+  "7": "CARD", // ATM (card machine)
+  "8": "TRANSFER", // Bank Transfer
+  "11": "TRANSFER", // Deposit
+  "2": "CHEQUE",
+  "9": "CHEQUE",
+};
+
+export type PaymentKind = "CASH" | "CARD" | "TRANSFER" | "CHEQUE" | "OTHER";
+
+export function paymentKind(methodId: string | null): PaymentKind {
+  return (methodId && PAYMENT_KIND[methodId]) || "OTHER";
+}
+
+export function toAppPayment(p: NsPayment) {
+  return {
+    id: p.id,
+    ref: p.ref,
+    date: p.date,
+    amount: p.amount,
+    kind: paymentKind(p.methodId),
+    method: p.method,
+    account: p.account,
+    customerId: p.customerId,
+    customerName: p.customerName,
+    // The short "what for" note; the full memo repeats method and date.
+    note: p.note ?? p.memo,
+    txnRef: p.txnRef,
+    collectedBy: p.collectedBy,
+  };
+}

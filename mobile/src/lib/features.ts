@@ -65,7 +65,7 @@ export const FEATURES: Record<FeatureKey, { icon: LucideIcon; color: string; liv
   customers: { icon: Contact, color: '#2563eb', live: true },
   units: { icon: Building2, color: '#0d9488', live: true },
 
-  payments: { icon: HandCoins, color: '#16a34a', live: false },
+  payments: { icon: HandCoins, color: '#16a34a', live: true },
   returns: { icon: Undo2, color: '#dc2626', live: false },
   expenses: { icon: Receipt, color: '#d97706', live: false },
   purchases: { icon: ShoppingCart, color: '#db2777', live: false },
@@ -134,6 +134,7 @@ export function openFeature(key: FeatureKey) {
   else if (key === 'checkInOut') router.push('/front-desk');
   else if (key === 'units') router.push('/units');
   else if (key === 'customers') router.push('/customers');
+  else if (key === 'payments') router.push('/payments');
   else router.push({ pathname: '/soon/[feature]', params: { feature: key } });
 }
 
