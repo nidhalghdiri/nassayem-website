@@ -16,6 +16,10 @@ export default function AppLayout() {
         <Stack.Screen name="section/[section]" options={{ title: '' }} />
         <Stack.Screen name="soon/[feature]" options={{ title: '' }} />
         <Stack.Screen name="notifications" />
+        <Stack.Screen name="units/index" options={{ title: '' }} />
+        <Stack.Screen name="units/[id]" options={{ title: '' }} />
+        <Stack.Screen name="customers/index" options={{ title: '' }} />
+        <Stack.Screen name="customers/[id]" options={{ title: '' }} />
       </Stack>
     </SideMenuProvider>
   );

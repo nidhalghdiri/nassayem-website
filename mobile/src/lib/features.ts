@@ -27,7 +27,7 @@ import {
 } from 'lucide-react-native';
 
 /**
- * Every area of the app. Only Tasks, Messages and Notifications have screens;
+ * Every area of the app. Features marked `live` have screens;
  * the others open a "coming soon" page so the navigation already shows where
  * the app is going.
  */
@@ -62,8 +62,8 @@ export type SoonFeature = Exclude<FeatureKey, 'tasks'>;
 export const FEATURES: Record<FeatureKey, { icon: LucideIcon; color: string; live: boolean }> = {
   reservations: { icon: CalendarDays, color: '#7c3aed', live: false },
   checkInOut: { icon: KeyRound, color: '#0891b2', live: false },
-  customers: { icon: Contact, color: '#2563eb', live: false },
-  units: { icon: Building2, color: '#0d9488', live: false },
+  customers: { icon: Contact, color: '#2563eb', live: true },
+  units: { icon: Building2, color: '#0d9488', live: true },
 
   payments: { icon: HandCoins, color: '#16a34a', live: false },
   returns: { icon: Undo2, color: '#dc2626', live: false },
@@ -130,6 +130,8 @@ export function openFeature(key: FeatureKey) {
   if (key === 'tasks') router.navigate('/tasks');
   else if (key === 'messages') router.navigate('/messages');
   else if (key === 'notifications') router.push('/notifications');
+  else if (key === 'units') router.push('/units');
+  else if (key === 'customers') router.push('/customers');
   else router.push({ pathname: '/soon/[feature]', params: { feature: key } });
 }
 
