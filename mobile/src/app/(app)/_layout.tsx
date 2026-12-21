@@ -13,6 +13,7 @@ export default function AppLayout() {
       <PushHandler />
       <Stack screenOptions={stackScreenOptions(language)}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="section/[section]" options={{ title: '' }} />
         <Stack.Screen name="soon/[feature]" options={{ title: '' }} />
         <Stack.Screen name="notifications" />
       </Stack>

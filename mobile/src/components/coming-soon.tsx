@@ -1,22 +1,34 @@
-import { Construction } from 'lucide-react-native';
+import { Construction, type LucideIcon } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
 
 import { Card } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
-import { FEATURES, type SoonFeature } from '@/lib/features';
 import { tint } from '@/lib/theme';
 
 /** Placeholder page for a feature that is planned but not built yet. */
-export function ComingSoon({ feature }: { feature: SoonFeature }) {
+export function ComingSoon({
+  icon: Icon,
+  color,
+  title,
+  description,
+}: {
+  icon: LucideIcon;
+  color: string;
+  title: string;
+  description: string;
+}) {
   const { t } = useTranslation();
-  const { icon: Icon, color } = FEATURES[feature];
 
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-5 px-4 pb-10 pt-4">
       <Card className="items-center gap-4 px-6 py-10">
-        <View className="h-24 w-24 items-center justify-center rounded-full" style={{ backgroundColor: tint(color, 0.1) }}>
-          <View className="h-16 w-16 items-center justify-center rounded-full" style={{ backgroundColor: tint(color, 0.18) }}>
+        <View
+          className="h-24 w-24 items-center justify-center rounded-full"
+          style={{ backgroundColor: tint(color, 0.1) }}>
+          <View
+            className="h-16 w-16 items-center justify-center rounded-full"
+            style={{ backgroundColor: tint(color, 0.18) }}>
             <Icon size={32} color={color} />
           </View>
         </View>
@@ -27,9 +39,9 @@ export function ComingSoon({ feature }: { feature: SoonFeature }) {
           </Text>
         </View>
         <Text weight="bold" className="text-center text-2xl">
-          {t(`features.${feature}.title`)}
+          {title}
         </Text>
-        <Text className="text-center leading-6 text-muted">{t(`features.${feature}.description`)}</Text>
+        <Text className="text-center leading-6 text-muted">{description}</Text>
         <Text className="text-center text-sm text-muted">{t('soon.body')}</Text>
       </Card>
 

@@ -20,7 +20,7 @@ import { SoonPill } from '@/components/ui/list-group';
 import { Text } from '@/components/ui/text';
 import { useCurrentUser, useSession } from '@/lib/auth/session';
 import { APP_VERSION } from '@/lib/config';
-import { FEATURES, openFeature, type FeatureKey } from '@/lib/features';
+import { FEATURES, openFeature, SECTION_KEYS, SECTIONS, type FeatureKey } from '@/lib/features';
 import { useLanguage } from '@/lib/i18n/use-language';
 import { roleLabel } from '@/lib/tasks/labels';
 import { colors, tint } from '@/lib/theme';
@@ -42,26 +42,48 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
   }
 
   function close() {
-    Animated.timing(progress, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(
-      () => setVisible(false),
-    );
+    Animated.timing(progress, {
+      toValue: 0,
+      duration: 180,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(() => setVisible(false));
   }
 
   function show() {
-    Animated.timing(progress, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: 260,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
   }
 
   return (
     <SideMenuContext.Provider value={{ open }}>
       {children}
-      <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent onShow={show} onRequestClose={close}>
+      <Modal
+        visible={visible}
+        transparent
+        statusBarTranslucent
+        navigationBarTranslucent
+        onShow={show}
+        onRequestClose={close}>
         <SideMenu progress={progress} onClose={close} />
       </Modal>
     </SideMenuContext.Provider>
   );
 }
 
-type Item = { key: string; icon: LucideIcon; color: string; label: string; soon: boolean; active: boolean; onPress: () => void };
+type Item = {
+  key: string;
+  icon: LucideIcon;
+  color: string;
+  label: string;
+  soon: boolean;
+  active: boolean;
+  onPress: () => void;
+};
 
 function SideMenu({ progress, onClose }: { progress: Animated.Value; onClose: () => void }) {
   const { t } = useTranslation();
@@ -85,7 +107,8 @@ function SideMenu({ progress, onClose }: { progress: Animated.Value; onClose: ()
 
   function feature(key: FeatureKey): Item {
     const config = FEATURES[key];
-    const path = key === 'tasks' ? '/tasks' : key === 'messages' ? '/messages' : key === 'notifications' ? '/notifications' : null;
+    const path =
+      key === 'tasks' ? '/tasks' : key === 'messages' ? '/messages' : key === 'notifications' ? '/notifications' : null;
     return {
       key,
       icon: config.icon,
@@ -110,22 +133,15 @@ function SideMenu({ progress, onClose }: { progress: Animated.Value; onClose: ()
           active: pathname === '/',
           onPress: () => go(() => router.navigate('/')),
         },
-        ...(hasTasks ? [feature('tasks')] : []),
         feature('notifications'),
         feature('messages'),
       ],
     },
-    {
-      title: t('menu.operations'),
-      items: [
-        feature('units'),
-        feature('reservations'),
-        feature('checkInOut'),
-        feature('dailyReport'),
-        feature('salesReport'),
-      ],
-    },
-    { title: t('menu.requests'), items: [feature('expenses'), feature('purchases')] },
+    // Same four areas, in the same order, as the dashboard cards.
+    ...SECTION_KEYS.map((key) => ({
+      title: t(`sections.${key}.title`),
+      items: SECTIONS[key].features.filter((f) => f !== 'tasks' || hasTasks).map(feature),
+    })),
     {
       title: t('menu.account'),
       items: [
@@ -152,7 +168,12 @@ function SideMenu({ progress, onClose }: { progress: Animated.Value; onClose: ()
   return (
     <View className="flex-1">
       <Animated.View className="absolute inset-0 bg-black/40" style={{ opacity: progress }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} className="flex-1" onPress={onClose} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('common.close')}
+          className="flex-1"
+          onPress={onClose}
+        />
       </Animated.View>
 
       <Animated.View

@@ -1,48 +1,125 @@
 import { router } from 'expo-router';
 import {
+  Banknote,
   Bell,
   Building2,
   CalendarDays,
+  CalendarOff,
+  ClipboardCheck,
   ClipboardList,
-  ChartColumn,
+  ConciergeBell,
+  Contact,
   FileText,
+  Gavel,
+  HandCoins,
+  IdCard,
   KeyRound,
+  Landmark,
   MessageCircle,
   Receipt,
+  Shirt,
   ShoppingCart,
+  Target,
+  Undo2,
+  UsersRound,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react-native';
 
 /**
- * Every area of the app. Only Tasks is live; the others open a "coming soon"
- * page so the navigation already shows where the app is going.
+ * Every area of the app. Only Tasks, Messages and Notifications have screens;
+ * the others open a "coming soon" page so the navigation already shows where
+ * the app is going.
  */
 export type FeatureKey =
-  | 'tasks'
-  | 'units'
+  // Reception
   | 'reservations'
   | 'checkInOut'
+  | 'customers'
+  | 'units'
+  // Finance
+  | 'payments'
+  | 'returns'
   | 'expenses'
   | 'purchases'
+  | 'salesTarget'
   | 'dailyReport'
-  | 'salesReport'
+  // Tasks
+  | 'tasks'
+  | 'maintenance'
+  | 'laundry'
+  // Human resources
+  | 'employeeInfo'
+  | 'leave'
+  | 'salary'
+  | 'penalties'
+  // App
   | 'messages'
   | 'notifications';
 
 export type SoonFeature = Exclude<FeatureKey, 'tasks'>;
 
 export const FEATURES: Record<FeatureKey, { icon: LucideIcon; color: string; live: boolean }> = {
-  tasks: { icon: ClipboardList, color: '#2a7475', live: true },
-  units: { icon: Building2, color: '#2563eb', live: false },
   reservations: { icon: CalendarDays, color: '#7c3aed', live: false },
   checkInOut: { icon: KeyRound, color: '#0891b2', live: false },
+  customers: { icon: Contact, color: '#2563eb', live: false },
+  units: { icon: Building2, color: '#0d9488', live: false },
+
+  payments: { icon: HandCoins, color: '#16a34a', live: false },
+  returns: { icon: Undo2, color: '#dc2626', live: false },
   expenses: { icon: Receipt, color: '#d97706', live: false },
   purchases: { icon: ShoppingCart, color: '#db2777', live: false },
-  dailyReport: { icon: FileText, color: '#4f46e5', live: false },
-  salesReport: { icon: ChartColumn, color: '#16a34a', live: false },
+  salesTarget: { icon: Target, color: '#4f46e5', live: false },
+  dailyReport: { icon: FileText, color: '#0369a1', live: false },
+
+  tasks: { icon: ClipboardList, color: '#2a7475', live: true },
+  maintenance: { icon: Wrench, color: '#ea580c', live: false },
+  laundry: { icon: Shirt, color: '#0891b2', live: false },
+
+  employeeInfo: { icon: IdCard, color: '#2563eb', live: false },
+  leave: { icon: CalendarOff, color: '#7c3aed', live: false },
+  salary: { icon: Banknote, color: '#16a34a', live: false },
+  penalties: { icon: Gavel, color: '#dc2626', live: false },
+
   messages: { icon: MessageCircle, color: '#059669', live: false },
   notifications: { icon: Bell, color: '#ea580c', live: true },
 };
+
+/** The four main areas shown as big cards on the dashboard. */
+export type SectionKey = 'reception' | 'finance' | 'operations' | 'hr';
+
+export const SECTION_KEYS: SectionKey[] = ['reception', 'finance', 'operations', 'hr'];
+
+export const SECTIONS: Record<SectionKey, { icon: LucideIcon; color: string; features: FeatureKey[] }> = {
+  reception: { icon: ConciergeBell, color: '#2a7475', features: ['reservations', 'checkInOut', 'customers', 'units'] },
+  finance: {
+    icon: Landmark,
+    color: '#15803d',
+    features: ['payments', 'returns', 'expenses', 'purchases', 'salesTarget', 'dailyReport'],
+  },
+  operations: { icon: ClipboardCheck, color: '#c2410c', features: ['tasks', 'maintenance', 'laundry'] },
+  hr: { icon: UsersRound, color: '#6d28d9', features: ['employeeInfo', 'leave', 'salary', 'penalties'] },
+};
+
+export function isSectionKey(value: string | undefined): value is SectionKey {
+  return !!value && value in SECTIONS;
+}
+
+/** What the center "+" button can create, and the area each belongs to. */
+export type AddKey = 'reservation' | 'payment' | 'expense' | 'purchase' | 'task' | 'maintenance';
+
+export const ADD_ACTIONS: { key: AddKey; feature: FeatureKey }[] = [
+  { key: 'reservation', feature: 'reservations' },
+  { key: 'payment', feature: 'payments' },
+  { key: 'expense', feature: 'expenses' },
+  { key: 'purchase', feature: 'purchases' },
+  { key: 'task', feature: 'tasks' },
+  { key: 'maintenance', feature: 'maintenance' },
+];
+
+export function isAddKey(value: string | undefined): value is AddKey {
+  return ADD_ACTIONS.some((action) => action.key === value);
+}
 
 export function isSoonFeature(value: string | undefined): value is SoonFeature {
   return !!value && value in FEATURES && !FEATURES[value as FeatureKey].live;
@@ -54,4 +131,13 @@ export function openFeature(key: FeatureKey) {
   else if (key === 'messages') router.navigate('/messages');
   else if (key === 'notifications') router.push('/notifications');
   else router.push({ pathname: '/soon/[feature]', params: { feature: key } });
+}
+
+export function openSection(key: SectionKey) {
+  router.push({ pathname: '/section/[section]', params: { section: key } });
+}
+
+/** Creating things is not built yet: each choice opens its "coming soon" page. */
+export function openAdd(key: AddKey) {
+  router.push({ pathname: '/soon/[feature]', params: { feature: key, create: '1' } });
 }
