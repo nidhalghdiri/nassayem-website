@@ -1,11 +1,12 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { MessageCircle, Paperclip, Phone, ShieldAlert, UserRound } from 'lucide-react-native';
+import { Camera, MessageCircle, Paperclip, Phone, ShieldAlert, TriangleAlert, UserRound } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, View } from 'react-native';
 
 import { buildingLabel } from '@shared/buildingLabel';
 
+import { useReceiptPicker } from '@/components/reception/receipt-picker';
 import { InfoRow } from '@/components/reception/reservation-row';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -43,14 +44,16 @@ export default function PaymentDetailScreen() {
         <ErrorState error={query.error} onRetry={() => query.refetch()} />
       ) : (
         <Screen refreshing={refreshing} onRefresh={refresh}>
-          <PaymentBody data={query.data} />
+          <PaymentBody data={query.data} upload={query.uploadReceipt.mutateAsync} />
         </Screen>
       )}
     </>
   );
 }
 
-function PaymentBody({ data }: { data: PaymentDetail }) {
+type Upload = Parameters<typeof useReceiptPicker>[0];
+
+function PaymentBody({ data, upload }: { data: PaymentDetail; upload: Upload }) {
   const { t } = useTranslation();
   const language = useLanguage();
   const { payment: p, customer } = data;
@@ -120,6 +123,8 @@ function PaymentBody({ data }: { data: PaymentDetail }) {
             <Paperclip size={15} color="#66797a" />
             <Text className="text-sm text-muted">{t('payments.receiptAttached')}</Text>
           </View>
+        ) : p.receiptMissing ? (
+          <MissingReceipt paymentId={p.id} canAdd={p.canAddReceipt} upload={upload} />
         ) : null}
         {p.memo && p.memo !== p.note ? (
           <View className="gap-1 border-t border-border pt-3">
@@ -172,5 +177,35 @@ function PaymentBody({ data }: { data: PaymentDetail }) {
         ) : null}
       </Section>
     </>
+  );
+}
+
+const RED = '#dc2626';
+
+/** Card/bank payment without its slip: same rule as the daily report. */
+function MissingReceipt({ paymentId, canAdd, upload }: { paymentId: string; canAdd: boolean; upload: Upload }) {
+  const { t } = useTranslation();
+  const receipts = useReceiptPicker(upload);
+  return (
+    <View className="gap-3 rounded-xl p-3" style={{ backgroundColor: tint(RED, 0.08) }}>
+      <View className="flex-row items-center gap-2">
+        <TriangleAlert size={16} color={RED} />
+        <View className="flex-1 gap-0.5">
+          <Text weight="semibold" className="text-sm" style={{ color: RED }}>
+            {t('daily.receiptMissing')}
+          </Text>
+          <Text className="text-xs text-muted">{canAdd ? t('payments.receiptNeeded') : t('payments.receiptLocked')}</Text>
+        </View>
+      </View>
+      {canAdd ? (
+        <Button
+          label={t('daily.addReceipt')}
+          icon={Camera}
+          variant="danger"
+          loading={receipts.uploadingId === paymentId}
+          onPress={() => receipts.pick(paymentId)}
+        />
+      ) : null}
+    </View>
   );
 }

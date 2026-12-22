@@ -171,7 +171,7 @@ export function completeInspection(taskId: string, inspectorNotes?: string) {
 const MAX_PHOTO_SIDE = 1600;
 
 /** Shrinks a camera/library photo to at most 1600 px and re-encodes it as JPEG. */
-async function compressPhoto(photo: { uri: string; width: number; height: number }) {
+export async function compressPhoto(photo: { uri: string; width: number; height: number }) {
   const context = ImageManipulator.manipulate(photo.uri);
   if (Math.max(photo.width, photo.height) > MAX_PHOTO_SIDE) {
     context.resize(photo.width >= photo.height ? { width: MAX_PHOTO_SIDE } : { height: MAX_PHOTO_SIDE });

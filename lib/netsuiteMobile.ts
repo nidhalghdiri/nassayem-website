@@ -10,7 +10,9 @@
  * here, never in the Suitelet: it trusts any caller holding the token.
  */
 import type { AdminUser } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import prisma from "@/lib/prisma";
+import { deleteFromR2, uploadToR2 } from "@/lib/r2";
 import { callNetsuiteSuiteletJson } from "@/lib/netsuite";
 import { canSeeAllTasks } from "@/lib/tasks/permissions";
 import { MOBILE_BUILDING_SELECT, type MobileBuilding } from "@/lib/mobileApi";
@@ -405,6 +407,10 @@ export type NsPaymentDetail = NsPayment & {
   applied: { type: string | null; ref: string | null; date: string | null; total: number | null; amount: number }[];
   unapplied: number | null;
   hasReceipt: boolean;
+  /** Paid into a card/bank account, so it needs the slip photo. */
+  needsReceipt?: boolean;
+  /** That day's daily report is approved: no more slips can be added. */
+  dayApproved?: boolean;
 };
 
 export const PAYMENT_RANGES = ["today", "week", "month"] as const;
@@ -544,4 +550,61 @@ export function fetchDailyReport(netsuiteBuildingId: string, date: string, fresh
   return cached(key, 60_000, () =>
     callMobileSuitelet<NsDailyReport>({ action: "daily_report", buildingId: netsuiteBuildingId, date }),
   );
+}
+
+export type NsDailyApproval = NonNullable<NsDailyReport["approval"]>;
+
+/**
+ * Attach a card/bank slip to a payment of this building. The Suitelet only
+ * takes GET (its external URL answers POST with 405), so the file can't ride
+ * in the request: it is parked in R2 as base64 text under a random name,
+ * NetSuite downloads it, and the copy is deleted right after.
+ */
+export async function uploadPaymentReceipt(
+  netsuiteBuildingId: string,
+  paymentId: string,
+  ext: "jpg" | "png" | "pdf",
+  bytes: Buffer,
+): Promise<SuiteletResult<{ fileId: string }>> {
+  const key = `receipts-tmp/${randomUUID()}.b64`;
+  let fileUrl: string;
+  try {
+    fileUrl = await uploadToR2(key, Buffer.from(bytes.toString("base64")), "text/plain");
+  } catch (err) {
+    return { ok: false, error: `R2 upload failed: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  try {
+    const result = await callMobileSuitelet<{ fileId: string }>({
+      action: "upload_receipt",
+      paymentId,
+      buildingId: netsuiteBuildingId,
+      ext,
+      fileUrl,
+    });
+    if (result.ok) {
+      // The day's report and the payment now show the slip.
+      for (const k of [...cache.keys()]) {
+        if (k.startsWith(`daily|${netsuiteBuildingId}|`) || k === `payment|${paymentId}`) cache.delete(k);
+      }
+    }
+    return result;
+  } finally {
+    await deleteFromR2(key).catch((err) => console.error("[mobile] receipt temp delete failed:", err));
+  }
+}
+
+/**
+ * Approve one building's day in NetSuite (customrecord_ns_daily_report), as
+ * the daily report form does. The Suitelet recomputes and checks everything.
+ */
+export async function approveDailyReport(netsuiteBuildingId: string, date: string, note: string, approvedBy: string) {
+  const result = await callMobileSuitelet<{ reportId: string; closingBalance: number; approval: NsDailyApproval | null }>({
+    action: "approve_daily_report",
+    buildingId: netsuiteBuildingId,
+    date,
+    note,
+    approvedBy,
+  });
+  cache.delete(`daily|${netsuiteBuildingId}|${date}`);
+  return result;
 }

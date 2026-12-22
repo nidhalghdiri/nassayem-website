@@ -1,29 +1,36 @@
 import { Stack } from 'expo-router';
 import {
   Banknote,
+  Camera,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   CreditCard,
+  Lock,
   ReceiptText,
   TriangleAlert,
 } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { I18nManager, Pressable, View } from 'react-native';
+import { ActivityIndicator, Alert, I18nManager, Pressable, View } from 'react-native';
 
 import { BuildingPicker } from '@/components/reception/building-picker';
+import { useReceiptPicker } from '@/components/reception/receipt-picker';
+import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
+import { EmptyState, ErrorState, LoadingState, useErrorMessage } from '@/components/ui/states';
 import { Text } from '@/components/ui/text';
-import type { DailyReport } from '@/lib/api/reception';
+import { TextField } from '@/components/ui/text-field';
+import { ApiError } from '@/lib/api/client';
+import { APPROVAL_REFUSALS, type DailyReport } from '@/lib/api/reception';
 import { useLanguage } from '@/lib/i18n/use-language';
 import { daysBetween, formatMoney, formatWeekday } from '@/lib/reception/labels';
 import { useDailyReport } from '@/lib/reception/queries';
 import { colors, shadow, tint } from '@/lib/theme';
 
 type Report = NonNullable<DailyReport['report']>;
+type Daily = ReturnType<typeof useDailyReport>;
 
 const GREEN = '#15803d';
 const RED = '#dc2626';
@@ -68,8 +75,17 @@ export default function DailyReportScreen() {
             <View className="gap-4" style={{ opacity: query.isFetching && !refreshing ? 0.5 : 1 }}>
               <ApprovalBanner report={data.report} isToday={data.date === data.today} />
               <DrawerCard report={data.report} />
-              <IncomeList report={data.report} />
+              <IncomeList report={data.report} daily={query} />
               <ExpenseList report={data.report} />
+              {!data.report.approval && data.buildingId ? (
+                <ApproveCard
+                  key={`${data.buildingId}|${data.date}`}
+                  data={data}
+                  report={data.report}
+                  buildingId={data.buildingId}
+                  daily={query}
+                />
+              ) : null}
             </View>
           )}
         </Screen>
@@ -136,6 +152,7 @@ function ApprovalBanner({ report, isToday }: { report: Report; isToday: boolean 
   const Icon = approved ? CheckCircle2 : isToday ? Clock : TriangleAlert;
   const title = approved ? t('daily.approved') : isToday ? t('daily.open') : t('daily.notApproved');
   const detail = approved ? [approved.by, approved.at].filter(Boolean).join(' · ') : null;
+  const note = approved?.note ?? null;
 
   return (
     <View className="flex-row items-center gap-3 rounded-2xl px-4 py-3" style={{ backgroundColor: tint(color, 0.1) }}>
@@ -145,6 +162,7 @@ function ApprovalBanner({ report, isToday }: { report: Report; isToday: boolean 
           {title}
         </Text>
         {detail ? <Text className="text-xs text-muted">{detail}</Text> : null}
+        {note ? <Text className="text-sm">{note}</Text> : null}
       </View>
     </View>
   );
@@ -214,9 +232,12 @@ function ListTitle({ title, count, total }: { title: string; count: number; tota
   );
 }
 
-function IncomeList({ report: r }: { report: Report }) {
+function IncomeList({ report: r, daily }: { report: Report; daily: Daily }) {
   const { t } = useTranslation();
   const language = useLanguage();
+  const receipts = useReceiptPicker(daily.uploadReceipt.mutateAsync);
+  // Slips can be added until the day is approved, as on NetSuite's form.
+  const canAttach = !r.approval;
   return (
     <View className="gap-2.5">
       <ListTitle
@@ -245,15 +266,35 @@ function IncomeList({ report: r }: { report: Report }) {
                     .filter(Boolean)
                     .join(' · ')}
                 </Text>
-                {x.receiptMissing ? (
+                {x.receiptMissing && !canAttach ? (
                   <Text weight="semibold" className="text-xs" style={{ color: RED }}>
                     {t('daily.receiptMissing')}
                   </Text>
                 ) : null}
               </View>
-              <Text weight="bold" className="text-base">
-                {formatMoney(x.amount, language)}
-              </Text>
+              <View className="items-end gap-1.5">
+                <Text weight="bold" className="text-base">
+                  {formatMoney(x.amount, language)}
+                </Text>
+                {x.receiptMissing && canAttach ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={receipts.uploadingId !== null}
+                    onPress={() => receipts.pick(x.id)}
+                    hitSlop={6}
+                    className="flex-row items-center gap-1 rounded-full px-2.5 py-1 active:opacity-70"
+                    style={{ backgroundColor: tint(RED, 0.1) }}>
+                    {receipts.uploadingId === x.id ? (
+                      <ActivityIndicator size="small" color={RED} />
+                    ) : (
+                      <Camera size={14} color={RED} />
+                    )}
+                    <Text weight="semibold" className="text-xs" style={{ color: RED }}>
+                      {t('daily.addReceipt')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
           );
         })
@@ -290,6 +331,95 @@ function ExpenseList({ report: r }: { report: Report }) {
           </View>
         ))
       )}
+    </View>
+  );
+}
+
+/**
+ * The receptionist's end-of-day sign-off: past days only, and every card/bank
+ * payment needs its slip first (same rules as NetSuite's daily report form).
+ */
+function ApproveCard({
+  data,
+  report: r,
+  buildingId,
+  daily,
+}: {
+  data: DailyReport;
+  report: Report;
+  buildingId: string;
+  daily: Daily;
+}) {
+  const { t } = useTranslation();
+  const language = useLanguage();
+  const errorMessage = useErrorMessage();
+  const [note, setNote] = useState('');
+  const missing = r.income.filter((x) => x.receiptMissing).length;
+  const isToday = data.date >= data.today;
+  const blocked = isToday ? t('daily.todayLocked') : missing > 0 ? t('daily.receiptsFirst', { count: missing }) : null;
+
+  function refusal(error: unknown) {
+    if (error instanceof ApiError && error.code === 'REJECTED') {
+      const code = APPROVAL_REFUSALS.find((c) => c === error.message);
+      if (code) return t(`daily.errors.${code}`);
+    }
+    return errorMessage(error);
+  }
+
+  function confirm() {
+    Alert.alert(
+      t('daily.confirmTitle', { day: formatWeekday(data.date, language) }),
+      t('daily.confirmBody', { amount: formatMoney(r.closingBalance, language) }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('daily.approve'),
+          onPress: async () => {
+            try {
+              await daily.approve.mutateAsync({ building: buildingId, date: data.date, note: note.trim() || undefined });
+              Alert.alert(t('daily.approvedToast'));
+            } catch (error) {
+              Alert.alert(refusal(error));
+            }
+          },
+        },
+      ],
+    );
+  }
+
+  return (
+    <View className="gap-3 rounded-3xl bg-surface p-5" style={shadow.raised}>
+      <Text weight="bold" className="text-base">
+        {t('daily.approveTitle')}
+      </Text>
+      {blocked ? (
+        <View className="flex-row items-center gap-2 rounded-xl px-3 py-2.5" style={{ backgroundColor: tint(isToday ? BLUE : RED, 0.08) }}>
+          {isToday ? <Lock size={16} color={BLUE} /> : <TriangleAlert size={16} color={RED} />}
+          <Text className="flex-1 text-sm" style={{ color: isToday ? BLUE : RED }}>
+            {blocked}
+          </Text>
+        </View>
+      ) : (
+        <>
+          <Text className="text-sm text-muted">{t('daily.approveHint')}</Text>
+          <TextField
+            label={t('daily.note')}
+            placeholder={t('daily.notePlaceholder')}
+            value={note}
+            onChangeText={setNote}
+            maxLength={300}
+            multiline
+            style={{ minHeight: 72, paddingTop: 12, textAlignVertical: 'top' }}
+          />
+        </>
+      )}
+      <Button
+        label={t('daily.approve')}
+        icon={CheckCircle2}
+        disabled={!!blocked}
+        loading={daily.approve.isPending}
+        onPress={confirm}
+      />
     </View>
   );
 }

@@ -1,6 +1,7 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
+  approveDailyReport,
   fetchCustomer,
   fetchDailyReport,
   fetchFrontDesk,
@@ -12,6 +13,7 @@ import {
   fetchUnit,
   fetchUnits,
   searchCustomers,
+  uploadPaymentReceipt,
   type PaymentRange,
   type ReservationView,
 } from '@/lib/api/reception';
@@ -124,7 +126,15 @@ export function usePayment(id: string) {
   async function refreshFresh() {
     queryClient.setQueryData(queryKey, await fetchPayment(id, true));
   }
-  return { ...query, refreshFresh };
+  const uploadReceipt = useMutation({
+    mutationFn: (v: { paymentId: string; photo: { uri: string; width: number; height: number } }) =>
+      uploadPaymentReceipt(v.paymentId, v.photo),
+    onSuccess: async () => {
+      await refreshFresh();
+      await queryClient.invalidateQueries({ queryKey: ['daily-report'] });
+    },
+  });
+  return { ...query, refreshFresh, uploadReceipt };
 }
 
 export function useSalesTarget(month: string | undefined) {
@@ -156,5 +166,20 @@ export function useDailyReport(date: string | undefined, buildingId: string | un
   async function refreshFresh() {
     queryClient.setQueryData(queryKey, await fetchDailyReport(date, buildingId, true));
   }
-  return { ...query, refreshFresh };
+  // After a write, reload from NetSuite and drop other cached days/payments.
+  async function afterWrite() {
+    await refreshFresh();
+    await queryClient.invalidateQueries({ queryKey: ['payments'] });
+    await queryClient.invalidateQueries({ queryKey: ['payment'] });
+  }
+  const uploadReceipt = useMutation({
+    mutationFn: (v: { paymentId: string; photo: { uri: string; width: number; height: number } }) =>
+      uploadPaymentReceipt(v.paymentId, v.photo),
+    onSuccess: afterWrite,
+  });
+  const approve = useMutation({
+    mutationFn: approveDailyReport,
+    onSettled: afterWrite,
+  });
+  return { ...query, refreshFresh, uploadReceipt, approve };
 }

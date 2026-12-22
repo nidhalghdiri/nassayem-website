@@ -1,7 +1,9 @@
+import { File } from 'expo-file-system';
 import { z } from 'zod';
 
 import { apiRequest } from './client';
 import { BuildingSchema } from './schemas';
+import { compressPhoto } from './tasks';
 
 /** Reception data read live from NetSuite through the website (/units, /customers). */
 
@@ -245,6 +247,8 @@ export const PaymentDetailSchema = z.object({
     ),
     unapplied: z.number().nullable(),
     hasReceipt: z.boolean(),
+    receiptMissing: z.boolean().default(false),
+    canAddReceipt: z.boolean().default(false),
   }),
   customer: z.object({ phone: z.string().nullable(), balance: z.number().nullable(), blacklisted: z.boolean() }).nullable(),
 });
@@ -350,4 +354,22 @@ export function fetchDailyReport(date: string | undefined, buildingId: string | 
   if (fresh) params.set('fresh', '1');
   const query = params.toString();
   return apiRequest(`/daily-report${query ? `?${query}` : ''}`, { schema: DailyReportSchema });
+}
+
+const OkSchema = z.object({ ok: z.literal(true) }).passthrough();
+
+/** Attach the card/bank slip photo to a payment (NetSuite custbody_ns_pay_bank_receipt). */
+export async function uploadPaymentReceipt(paymentId: string, photo: { uri: string; width: number; height: number }) {
+  const uri = await compressPhoto(photo);
+  const form = new FormData();
+  form.append('file', new File(uri), `receipt-${Date.now()}.jpg`);
+  return apiRequest(`/payments/${paymentId}/receipt`, { method: 'POST', formData: form, schema: OkSchema });
+}
+
+/** Why NetSuite refused an approval (server sends one of these as the message). */
+export const APPROVAL_REFUSALS = ['NOT_YET', 'ALREADY_APPROVED', 'RECEIPTS_MISSING', 'NO_CASH_ACCOUNT'] as const;
+
+/** The receptionist's sign-off for a past day, saved in NetSuite. */
+export function approveDailyReport(input: { building: string; date: string; note?: string }) {
+  return apiRequest('/daily-report/approve', { method: 'POST', body: input, schema: OkSchema });
 }

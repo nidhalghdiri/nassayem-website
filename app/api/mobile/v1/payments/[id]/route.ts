@@ -35,6 +35,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       applied: p.applied.map((a) => ({ ref: a.ref, date: a.date, total: a.total, amount: a.amount })),
       unapplied: p.unapplied,
       hasReceipt: p.hasReceipt,
+      // Same rule as the daily report: card/bank payments need the slip,
+      // which can be added until that day is approved.
+      receiptMissing: !!p.needsReceipt && !p.hasReceipt,
+      canAddReceipt: !!p.needsReceipt && !p.hasReceipt && !p.dayApproved,
     },
     customer: customer ?? null,
   });
