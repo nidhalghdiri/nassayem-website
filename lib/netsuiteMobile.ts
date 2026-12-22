@@ -478,3 +478,31 @@ export function toAppPayment(p: NsPayment) {
     collectedBy: p.collectedBy,
   };
 }
+
+// ── Sales target (تقرير هدف المبيعات) ─────────────────────────────────────────
+
+export type NsSalesTargetRow = {
+  buildingId: string;
+  target: number;
+  achieved: number;
+  future: number;
+  previousMonth: number;
+  lastYear: number;
+};
+
+/**
+ * Same figures as NetSuite's "تقرير محقق و أهداف البنايات" Suitelet:
+ * target = forecast records, achieved = posted revenue on account 1388,
+ * future = pending reservations prorated into the month.
+ */
+export function fetchSalesTarget(netsuiteBuildingIds: string, month: string, fresh = false) {
+  const key = `target|${netsuiteBuildingIds}|${month}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 5 * 60_000, () =>
+    callMobileSuitelet<{ from: string; to: string; buildings: NsSalesTargetRow[] }>({
+      action: "sales_target",
+      buildingIds: netsuiteBuildingIds,
+      month,
+    }),
+  );
+}

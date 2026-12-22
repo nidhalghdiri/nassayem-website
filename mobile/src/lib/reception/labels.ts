@@ -83,3 +83,17 @@ export function formatWeekdayName(iso: string, language: Language): string {
   const [y, m, d] = iso.split('-').map(Number);
   return new Intl.DateTimeFormat(LOCALE[language], { timeZone: 'UTC', weekday: 'long' }).format(new Date(Date.UTC(y, m - 1, d)));
 }
+
+/** Whole rials with thousands separators, for report figures ("8,548 OMR"). */
+export function formatRials(amount: number, language: Language): string {
+  const value = new Intl.NumberFormat(LOCALE[language], { maximumFractionDigits: 0 }).format(Math.round(amount));
+  return language === 'ar' ? `${value} ر.ع.` : `OMR ${value}`;
+}
+
+/** "December 2026" for a "YYYY-MM". */
+export function formatMonth(ym: string, language: Language): string {
+  const [y, m] = ym.split('-').map(Number);
+  return new Intl.DateTimeFormat(LOCALE[language], { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(
+    new Date(Date.UTC(y, m - 1, 1)),
+  );
+}

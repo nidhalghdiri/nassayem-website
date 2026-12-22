@@ -7,6 +7,7 @@ import {
   fetchPayments,
   fetchReservation,
   fetchReservations,
+  fetchSalesTarget,
   fetchUnit,
   fetchUnits,
   searchCustomers,
@@ -121,6 +122,22 @@ export function usePayment(id: string) {
   const query = useQuery({ queryKey, queryFn: () => fetchPayment(id), staleTime: 30_000 });
   async function refreshFresh() {
     queryClient.setQueryData(queryKey, await fetchPayment(id, true));
+  }
+  return { ...query, refreshFresh };
+}
+
+export function useSalesTarget(month: string | undefined) {
+  const queryClient = useQueryClient();
+  const queryKey = ['sales-target', month ?? 'current'];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => fetchSalesTarget(month),
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+  /** Pull-to-refresh: skips the server cache too. */
+  async function refreshFresh() {
+    queryClient.setQueryData(queryKey, await fetchSalesTarget(month, true));
   }
   return { ...query, refreshFresh };
 }

@@ -260,3 +260,31 @@ export function fetchPayments(range: PaymentRange, buildingId: string | undefine
 export function fetchPayment(id: string, fresh = false) {
   return apiRequest(`/payments/${encodeURIComponent(id)}${fresh ? '?fresh=1' : ''}`, { schema: PaymentDetailSchema });
 }
+
+// ── Sales target ─────────────────────────────────────────────────────────────
+
+const TargetFigures = {
+  target: z.number(),
+  achieved: z.number(),
+};
+
+export const SalesTargetSchema = z.object({
+  month: z.string(),
+  today: z.string(),
+  daysInMonth: z.number(),
+  daysPassed: z.number(),
+  previous: z.string(),
+  next: z.string().nullable(),
+  buildings: z.array(z.object({ building: BuildingSchema, ...TargetFigures })),
+  total: z.object(TargetFigures).nullable(),
+});
+export type SalesTarget = z.infer<typeof SalesTargetSchema>;
+export type TargetRow = z.infer<typeof SalesTargetSchema>['buildings'][number];
+
+export function fetchSalesTarget(month: string | undefined, fresh = false) {
+  const params = new URLSearchParams();
+  if (month) params.set('month', month);
+  if (fresh) params.set('fresh', '1');
+  const query = params.toString();
+  return apiRequest(`/sales-target${query ? `?${query}` : ''}`, { schema: SalesTargetSchema });
+}
