@@ -63,7 +63,9 @@
           "color": "#2a7475",
           "defaultChannel": "default"
         }
-      ]
+      ],
+      "expo-image",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,
@@ -79,6 +81,12 @@
         "projectId": "8fc85e4b-8be2-4d00-b4da-ff9d306f3b5f"
       }
     },
-    "owner": "nidhalghdiri"
+    "owner": "nidhalghdiri",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/8fc85e4b-8be2-4d00-b4da-ff9d306f3b5f"
+    }
   }
 }
