@@ -45,7 +45,7 @@ export default function AppTabsLayout() {
           },
           sceneStyle: { backgroundColor: colors.background },
         }}>
-        <Tabs.Screen name="index" options={{ title: t('tabs.home'), tabBarIcon: icon(House) }} />
+        <Tabs.Screen name="(home)" options={{ title: t('tabs.home'), tabBarIcon: icon(House) }} />
         <Tabs.Screen
           name="tasks"
           options={{
