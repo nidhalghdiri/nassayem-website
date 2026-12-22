@@ -70,7 +70,7 @@ export const FEATURES: Record<FeatureKey, { icon: LucideIcon; color: string; liv
   expenses: { icon: Receipt, color: '#d97706', live: false },
   purchases: { icon: ShoppingCart, color: '#db2777', live: false },
   salesTarget: { icon: Target, color: '#4f46e5', live: true },
-  dailyReport: { icon: FileText, color: '#0369a1', live: false },
+  dailyReport: { icon: FileText, color: '#0369a1', live: true },
 
   tasks: { icon: ClipboardList, color: '#2a7475', live: true },
   maintenance: { icon: Wrench, color: '#ea580c', live: false },
@@ -136,6 +136,7 @@ export function openFeature(key: FeatureKey) {
   else if (key === 'customers') router.push('/customers');
   else if (key === 'payments') router.push('/payments');
   else if (key === 'salesTarget') router.push('/sales-target');
+  else if (key === 'dailyReport') router.push('/daily-report');
   else router.push({ pathname: '/soon/[feature]', params: { feature: key } });
 }
 

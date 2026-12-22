@@ -506,3 +506,42 @@ export function fetchSalesTarget(netsuiteBuildingIds: string, month: string, fre
     }),
   );
 }
+
+// ── Daily report (التقرير اليومي) ────────────────────────────────────────────
+
+export type NsDailyReport = {
+  date: string;
+  hasCashAccount: boolean;
+  openingBalance: number | null;
+  accountBalance: number | null;
+  income: {
+    id: string;
+    ref: string | null;
+    guest: string | null;
+    memo: string | null;
+    method: string | null;
+    account: string | null;
+    amount: number;
+    kind: "CASH" | "BANK" | "BOOKING";
+    hasReceipt: boolean;
+  }[];
+  expenses: {
+    id: string;
+    ref: string | null;
+    memo: string | null;
+    vendor: string | null;
+    account: string | null;
+    amount: number;
+    status: string | null;
+  }[];
+  approval: { id: string; by: string | null; at: string | null; note: string | null; closingBalance: number | null } | null;
+};
+
+/** Same figures as NetSuite's daily report form (daily_report_form.js) for one building and day. */
+export function fetchDailyReport(netsuiteBuildingId: string, date: string, fresh = false) {
+  const key = `daily|${netsuiteBuildingId}|${date}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 60_000, () =>
+    callMobileSuitelet<NsDailyReport>({ action: "daily_report", buildingId: netsuiteBuildingId, date }),
+  );
+}

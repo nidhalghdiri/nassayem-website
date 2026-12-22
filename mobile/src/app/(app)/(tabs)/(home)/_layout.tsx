@@ -25,6 +25,7 @@ export default function HomeStackLayout() {
       <Stack.Screen name="payments/index" options={{ title: '' }} />
       <Stack.Screen name="payments/[id]" options={{ title: '' }} />
       <Stack.Screen name="sales-target/index" options={{ title: '' }} />
+      <Stack.Screen name="daily-report/index" options={{ title: '' }} />
     </Stack>
   );
 }

@@ -288,3 +288,66 @@ export function fetchSalesTarget(month: string | undefined, fresh = false) {
   const query = params.toString();
   return apiRequest(`/sales-target${query ? `?${query}` : ''}`, { schema: SalesTargetSchema });
 }
+
+// ── Daily report ─────────────────────────────────────────────────────────────
+
+export const DailyReportSchema = z.object({
+  date: z.string(),
+  today: z.string(),
+  previous: z.string(),
+  next: z.string().nullable(),
+  buildings: z.array(BuildingSchema),
+  buildingId: z.string().nullable(),
+  report: z
+    .object({
+      hasCashAccount: z.boolean(),
+      openingBalance: z.number().nullable(),
+      cashIn: z.number(),
+      bankIn: z.number(),
+      expensesTotal: z.number(),
+      closingBalance: z.number().nullable(),
+      accountBalance: z.number().nullable(),
+      matches: z.boolean().nullable(),
+      income: z.array(
+        z.object({
+          id: z.string(),
+          ref: z.string().nullable(),
+          guest: z.string().nullable(),
+          memo: z.string().nullable(),
+          amount: z.number(),
+          kind: z.enum(['CASH', 'BANK', 'BOOKING']),
+          receiptMissing: z.boolean(),
+        }),
+      ),
+      expenses: z.array(
+        z.object({
+          id: z.string(),
+          ref: z.string().nullable(),
+          memo: z.string().nullable(),
+          vendor: z.string().nullable(),
+          amount: z.number(),
+          status: z.string().nullable(),
+        }),
+      ),
+      approval: z
+        .object({
+          id: z.string(),
+          by: z.string().nullable(),
+          at: z.string().nullable(),
+          note: z.string().nullable(),
+          closingBalance: z.number().nullable(),
+        })
+        .nullable(),
+    })
+    .nullable(),
+});
+export type DailyReport = z.infer<typeof DailyReportSchema>;
+
+export function fetchDailyReport(date: string | undefined, buildingId: string | undefined, fresh = false) {
+  const params = new URLSearchParams();
+  if (date) params.set('date', date);
+  if (buildingId) params.set('building', buildingId);
+  if (fresh) params.set('fresh', '1');
+  const query = params.toString();
+  return apiRequest(`/daily-report${query ? `?${query}` : ''}`, { schema: DailyReportSchema });
+}

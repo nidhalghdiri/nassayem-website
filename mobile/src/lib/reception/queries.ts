@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 
 import {
   fetchCustomer,
+  fetchDailyReport,
   fetchFrontDesk,
   fetchPayment,
   fetchPayments,
@@ -138,6 +139,22 @@ export function useSalesTarget(month: string | undefined) {
   /** Pull-to-refresh: skips the server cache too. */
   async function refreshFresh() {
     queryClient.setQueryData(queryKey, await fetchSalesTarget(month, true));
+  }
+  return { ...query, refreshFresh };
+}
+
+export function useDailyReport(date: string | undefined, buildingId: string | undefined) {
+  const queryClient = useQueryClient();
+  const queryKey = ['daily-report', date ?? 'today', buildingId ?? 'default'];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => fetchDailyReport(date, buildingId),
+    staleTime: STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+  /** Pull-to-refresh: skips the server cache too. */
+  async function refreshFresh() {
+    queryClient.setQueryData(queryKey, await fetchDailyReport(date, buildingId, true));
   }
   return { ...query, refreshFresh };
 }
