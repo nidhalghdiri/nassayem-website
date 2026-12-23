@@ -622,6 +622,8 @@ export type NsAvailability = {
     startDate: string;
     endDate: string;
   }[];
+  /** Nightly prices by unit type id, as the dashboard's prices report. */
+  prices?: Record<string, { initial: number; final: number; dynamic: number }>;
 };
 
 /** Units and their active (A/B) reservations touching [from, to], as the reception dashboard. */

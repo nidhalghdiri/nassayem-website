@@ -11,6 +11,8 @@ import {
 
 type NsRes = NsAvailability["reservations"][number];
 
+const daysBetweenIso = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+
 const MAX_NIGHTS = 62;
 const iso = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -54,7 +56,8 @@ export async function GET(request: Request) {
     console.error("[mobile] availability failed:", result.error);
     return mobileError("SERVER", 502, "NetSuite is not reachable right now.");
   }
-  const { units, reservations } = result.data;
+  const { units, reservations, prices = {} } = result.data;
+  const nights = daysBetweenIso(from, to);
 
   // Unit types in this building, for the filter chips.
   const typeCount = new Map<string, { id: string; name: string | null; count: number }>();
@@ -91,6 +94,15 @@ export async function GET(request: Request) {
         typeId: u.typeId,
         type: u.type,
         available: blocking.length === 0,
+        // The type's rate to quote (dynamic) and the lowest allowed (final), × nights.
+        price: u.typeId && prices[u.typeId]
+          ? {
+              rate: prices[u.typeId].dynamic,
+              total: prices[u.typeId].dynamic * nights,
+              minRate: prices[u.typeId].final,
+              minTotal: prices[u.typeId].final * nights,
+            }
+          : null,
         days: halves.map(([am, pm]) => am + pm),
         stays: blocking.map((r) => ({
           id: r.id,
@@ -107,7 +119,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     from,
     to,
-    nights: days.length - 1,
+    nights,
     buildings: publicBuildings,
     buildingId: building.id,
     types,

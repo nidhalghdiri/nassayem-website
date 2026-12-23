@@ -12,7 +12,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { Text } from '@/components/ui/text';
 import type { Availability, AvailabilityUnit } from '@/lib/api/reception';
 import { useLanguage } from '@/lib/i18n/use-language';
-import { addDaysIso, daysBetween, formatDay, formatWeekdayName, localToday } from '@/lib/reception/labels';
+import { addDaysIso, daysBetween, formatDay, formatRials, formatWeekdayName, localToday } from '@/lib/reception/labels';
 import { useAvailability } from '@/lib/reception/queries';
 import { colors, shadow, tint } from '@/lib/theme';
 
@@ -83,7 +83,7 @@ export default function AvailabilityScreen() {
           />
         ) : null}
 
-        <SearchCard today={today} from={from} to={to} onOpen={() => setPicking(true)} onQuick={setDates} />
+        <SearchCard from={from} to={to} onOpen={() => setPicking(true)} />
 
         {!data && query.isPending ? (
           <LoadingState />
@@ -117,34 +117,12 @@ export default function AvailabilityScreen() {
   );
 }
 
-/** The dates in use (tap to change) and one-tap common stays. */
-function SearchCard({
-  today,
-  from,
-  to,
-  onOpen,
-  onQuick,
-}: {
-  today: string;
-  from: string;
-  to: string;
-  onOpen: () => void;
-  onQuick: (from: string, to: string) => void;
-}) {
+/** The dates in use: tap to change them in the calendar. */
+function SearchCard({ from, to, onOpen }: { from: string; to: string; onOpen: () => void }) {
   const { t } = useTranslation();
   const language = useLanguage();
   const flip = { transform: [{ scaleX: I18nManager.isRTL ? -1 : 1 }] };
   const nights = daysBetween(from, to);
-
-  // Weekend in Oman is Friday–Saturday: arrive Thursday, leave Saturday.
-  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
-  const thursday = addDaysIso(today, (4 - weekday + 7) % 7);
-  const quick = [
-    { key: 'tonight', from: today, to: addDaysIso(today, 1) },
-    { key: 'tomorrow', from: addDaysIso(today, 1), to: addDaysIso(today, 2) },
-    { key: 'weekend', from: thursday, to: addDaysIso(thursday, 2) },
-    { key: 'week', from: today, to: addDaysIso(today, 7) },
-  ] as const;
 
   return (
     <View className="gap-3">
@@ -172,14 +150,6 @@ function SearchCard({
         </View>
       </Pressable>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {quick.map((q) => {
-          const active = q.from === from && q.to === to;
-          return (
-            <Chip key={q.key} label={t(`avail.quick.${q.key}`)} active={active} onPress={() => onQuick(q.from, q.to)} />
-          );
-        })}
-      </ScrollView>
     </View>
   );
 }
@@ -272,7 +242,7 @@ function Results({
       {list.length === 0 ? (
         <EmptyState icon={CalendarSearch} message={show === 'available' ? t('avail.noneFree') : t('avail.noUnits')} />
       ) : (
-        list.map((u) => <UnitCard key={u.id} unit={u} from={data.from} />)
+        list.map((u) => <UnitCard key={u.id} unit={u} from={data.from} nights={data.nights} />)
       )}
     </View>
   );
@@ -293,12 +263,11 @@ function Legend() {
           <Text className="text-xs text-muted">{i.label}</Text>
         </View>
       ))}
-      <Text className="text-xs text-faint">{t('avail.legendHalves')}</Text>
     </View>
   );
 }
 
-const UnitCard = memo(function UnitCard({ unit: u, from }: { unit: AvailabilityUnit; from: string }) {
+const UnitCard = memo(function UnitCard({ unit: u, from, nights }: { unit: AvailabilityUnit; from: string; nights: number }) {
   const { t } = useTranslation();
   const language = useLanguage();
   const flip = { transform: [{ scaleX: I18nManager.isRTL ? -1 : 1 }] };
@@ -319,6 +288,8 @@ const UnitCard = memo(function UnitCard({ unit: u, from }: { unit: AvailabilityU
           </Text>
         </View>
       </View>
+
+      {u.available && u.price ? <PriceBox price={u.price} nights={nights} /> : null}
 
       <DayStrip days={u.days} from={from} />
 
@@ -372,6 +343,39 @@ function DayStrip({ days, from }: { days: string[]; from: string }) {
           </View>
         );
       })}
+    </View>
+  );
+}
+
+/**
+ * The type's price for this stay, as NetSuite's prices report: the dynamic
+ * rate to quote, and the final rate — the lowest allowed.
+ */
+function PriceBox({ price, nights }: { price: NonNullable<AvailabilityUnit['price']>; nights: number }) {
+  const { t } = useTranslation();
+  const language = useLanguage();
+  return (
+    <View className="gap-2 rounded-2xl p-3" style={{ backgroundColor: tint(colors.brand, 0.07) }}>
+      <View className="flex-row items-end justify-between gap-3">
+        <View className="gap-0.5">
+          <Text className="text-xs text-muted">{t('avail.rate')}</Text>
+          <Text weight="bold" className="text-lg" style={{ color: colors.brand }}>
+            {formatRials(price.rate, language)}
+            <Text className="text-xs text-muted"> / {t('avail.perNight')}</Text>
+          </Text>
+        </View>
+        <View className="items-end gap-0.5">
+          <Text className="text-xs text-muted">{t('avail.total', { count: nights })}</Text>
+          <Text weight="bold" className="text-lg">
+            {formatRials(price.total, language)}
+          </Text>
+        </View>
+      </View>
+      {price.minRate !== price.rate ? (
+        <Text className="text-xs text-muted">
+          {t('avail.minPrice', { rate: formatRials(price.minRate, language), total: formatRials(price.minTotal, language) })}
+        </Text>
+      ) : null}
     </View>
   );
 }

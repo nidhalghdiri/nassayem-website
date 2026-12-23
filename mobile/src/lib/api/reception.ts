@@ -393,6 +393,10 @@ export const AvailabilitySchema = z.object({
       typeId: z.string().nullable(),
       type: z.string().nullable(),
       available: z.boolean(),
+      price: z
+        .object({ rate: z.number(), total: z.number(), minRate: z.number(), minTotal: z.number() })
+        .nullable()
+        .default(null),
       days: z.array(HalfDaySchema),
       stays: z.array(
         z.object({
