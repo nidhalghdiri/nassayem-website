@@ -608,3 +608,27 @@ export async function approveDailyReport(netsuiteBuildingId: string, date: strin
   cache.delete(`daily|${netsuiteBuildingId}|${date}`);
   return result;
 }
+
+// ── Available units (تقرير الشقق المتاحة) ─────────────────────────────────────
+
+export type NsAvailability = {
+  units: { id: string; code: string; buildingId: string; typeId: string | null; type: string | null }[];
+  reservations: {
+    id: string;
+    ref: string | null;
+    unitId: string;
+    statusCode: "A" | "B";
+    guestName: string | null;
+    startDate: string;
+    endDate: string;
+  }[];
+};
+
+/** Units and their active (A/B) reservations touching [from, to], as the reception dashboard. */
+export function fetchAvailability(netsuiteBuildingId: string, from: string, to: string, fresh = false) {
+  const key = `avail|${netsuiteBuildingId}|${from}|${to}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 60_000, () =>
+    callMobileSuitelet<NsAvailability>({ action: "availability", buildingIds: netsuiteBuildingId, from, to }),
+  );
+}

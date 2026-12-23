@@ -373,3 +373,46 @@ export const APPROVAL_REFUSALS = ['NOT_YET', 'ALREADY_APPROVED', 'RECEIPTS_MISSI
 export function approveDailyReport(input: { building: string; date: string; note?: string }) {
   return apiRequest('/daily-report/approve', { method: 'POST', body: input, schema: OkSchema });
 }
+
+// ── Available units (تقرير الشقق المتاحة) ─────────────────────────────────────
+
+/** Two letters per day — morning and evening: F free, A booked, B guest in. */
+const HalfDaySchema = z.string().regex(/^[FAB]{2}$/);
+
+export const AvailabilitySchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  nights: z.number(),
+  buildings: z.array(BuildingSchema),
+  buildingId: z.string().nullable(),
+  types: z.array(z.object({ id: z.string(), name: z.string().nullable(), count: z.number() })),
+  units: z.array(
+    z.object({
+      id: z.string(),
+      code: z.string(),
+      typeId: z.string().nullable(),
+      type: z.string().nullable(),
+      available: z.boolean(),
+      days: z.array(HalfDaySchema),
+      stays: z.array(
+        z.object({
+          id: z.string(),
+          ref: z.string().nullable(),
+          status: z.enum(['PENDING', 'CHECKED_IN']),
+          guestName: z.string().nullable(),
+          startDate: z.string(),
+          endDate: z.string(),
+        }),
+      ),
+    }),
+  ),
+});
+export type Availability = z.infer<typeof AvailabilitySchema>;
+export type AvailabilityUnit = Availability['units'][number];
+
+export function fetchAvailability(from: string, to: string, buildingId: string | undefined, fresh = false) {
+  const params = new URLSearchParams({ from, to });
+  if (buildingId) params.set('building', buildingId);
+  if (fresh) params.set('fresh', '1');
+  return apiRequest(`/availability?${params.toString()}`, { schema: AvailabilitySchema });
+}

@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import {
+  CalendarSearch,
   Banknote,
   Bell,
   Building2,
@@ -37,6 +38,7 @@ export type FeatureKey =
   | 'checkInOut'
   | 'customers'
   | 'units'
+  | 'availability'
   // Finance
   | 'payments'
   | 'returns'
@@ -64,6 +66,7 @@ export const FEATURES: Record<FeatureKey, { icon: LucideIcon; color: string; liv
   checkInOut: { icon: KeyRound, color: '#0891b2', live: true },
   customers: { icon: Contact, color: '#2563eb', live: true },
   units: { icon: Building2, color: '#0d9488', live: true },
+  availability: { icon: CalendarSearch, color: '#059669', live: true },
 
   payments: { icon: HandCoins, color: '#16a34a', live: true },
   returns: { icon: Undo2, color: '#dc2626', live: false },
@@ -91,7 +94,7 @@ export type SectionKey = 'reception' | 'finance' | 'operations' | 'hr';
 export const SECTION_KEYS: SectionKey[] = ['reception', 'finance', 'operations', 'hr'];
 
 export const SECTIONS: Record<SectionKey, { icon: LucideIcon; color: string; features: FeatureKey[] }> = {
-  reception: { icon: ConciergeBell, color: '#2a7475', features: ['reservations', 'checkInOut', 'customers', 'units'] },
+  reception: { icon: ConciergeBell, color: '#2a7475', features: ['reservations', 'checkInOut', 'customers', 'units', 'availability'] },
   finance: {
     icon: Landmark,
     color: '#15803d',
@@ -133,6 +136,7 @@ export function openFeature(key: FeatureKey) {
   else if (key === 'reservations') router.push('/reservations');
   else if (key === 'checkInOut') router.push('/front-desk');
   else if (key === 'units') router.push('/units');
+  else if (key === 'availability') router.push('/availability');
   else if (key === 'customers') router.push('/customers');
   else if (key === 'payments') router.push('/payments');
   else if (key === 'salesTarget') router.push('/sales-target');

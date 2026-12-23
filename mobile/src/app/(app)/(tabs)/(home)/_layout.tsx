@@ -4,7 +4,7 @@ import { useLanguage } from '@/lib/i18n/use-language';
 import { stackScreenOptions } from '@/lib/navigation';
 
 // Pages opened from Home stay inside the Home tab, so the tab bar stays visible.
-export const unstable_settings = { initialRouteName: 'index' };
+export const unstable_settings = { anchor: 'index' };
 
 export default function HomeStackLayout() {
   const language = useLanguage();
@@ -26,6 +26,7 @@ export default function HomeStackLayout() {
       <Stack.Screen name="payments/[id]" options={{ title: '' }} />
       <Stack.Screen name="sales-target/index" options={{ title: '' }} />
       <Stack.Screen name="daily-report/index" options={{ title: '' }} />
+      <Stack.Screen name="availability/index" options={{ title: '' }} />
     </Stack>
   );
 }

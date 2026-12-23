@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 
 import {
   approveDailyReport,
+  fetchAvailability,
   fetchCustomer,
   fetchDailyReport,
   fetchFrontDesk,
@@ -182,4 +183,20 @@ export function useDailyReport(date: string | undefined, buildingId: string | un
     onSettled: afterWrite,
   });
   return { ...query, refreshFresh, uploadReceipt, approve };
+}
+
+export function useAvailability(from: string, to: string, buildingId: string | undefined) {
+  const queryClient = useQueryClient();
+  const queryKey = ['availability', from, to, buildingId ?? 'default'];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => fetchAvailability(from, to, buildingId),
+    staleTime: STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+  /** Pull-to-refresh: skips the server cache too. */
+  async function refreshFresh() {
+    queryClient.setQueryData(queryKey, await fetchAvailability(from, to, buildingId, true));
+  }
+  return { ...query, refreshFresh };
 }
