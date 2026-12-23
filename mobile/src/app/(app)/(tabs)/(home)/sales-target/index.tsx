@@ -2,17 +2,19 @@ import { Stack } from "expo-router";
 import { ChevronLeft, ChevronRight, Target } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { I18nManager, Pressable, View } from "react-native";
+import { I18nManager, Pressable, ScrollView, View } from "react-native";
 
 import { buildingLabel } from "@shared/buildingLabel";
 
+import { Chip } from "@/components/reception/building-picker";
+import { DailyRevenueSection } from "@/components/reception/daily-revenue";
 import { Screen } from "@/components/ui/screen";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import type { SalesTarget, TargetRow } from "@/lib/api/reception";
 import { useLanguage } from "@/lib/i18n/use-language";
 import { formatMonth, formatRials } from "@/lib/reception/labels";
-import { useSalesTarget } from "@/lib/reception/queries";
+import { useDailyRevenue, useSalesTarget } from "@/lib/reception/queries";
 import { colors, shadow, tint } from "@/lib/theme";
 
 type Figures = Omit<TargetRow, "building">;
@@ -33,14 +35,25 @@ const pct = (part: number, whole: number) =>
 export default function SalesTargetScreen() {
   const { t } = useTranslation();
   const [month, setMonth] = useState<string | undefined>(undefined);
+  // Selected tab: a building id, or null for all buildings.
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [refreshing, setRefreshing] = useState(false);
   const query = useSalesTarget(month);
   const data = query.data;
+  const several = (data?.buildings.length ?? 0) > 1;
+  const scope =
+    picked !== undefined && (picked === null ? several : data?.buildings.some((r) => r.building.id === picked))
+      ? picked
+      : several
+        ? null
+        : (data?.buildings[0]?.building.id ?? null);
+  const revenue = useDailyRevenue(data?.month, scope);
+  const row = scope ? data?.buildings.find((r) => r.building.id === scope) : undefined;
 
   async function refresh() {
     setRefreshing(true);
     try {
-      await query.refreshFresh();
+      await Promise.all([query.refreshFresh(), revenue.refreshFresh()]);
     } catch {
       // Keep the last report.
     }
@@ -65,30 +78,62 @@ export default function SalesTargetScreen() {
             <EmptyState message={t("reception.noBuildings")} />
           ) : (
             <>
+              {several ? (
+                <BuildingTabs data={data} value={scope} onChange={setPicked} />
+              ) : null}
               <Overview
                 data={data}
-                figures={data.total}
-                title={
-                  data.buildings.length === 1
-                    ? buildingLabel(data.buildings[0].building, false)
-                    : t("target.allBuildings")
-                }
+                figures={row ?? data.total}
+                title={row ? buildingLabel(row.building, false) : t("target.allBuildings")}
               />
-              {data.buildings.length > 1 ? (
+              {scope === null && several ? (
                 <View className="gap-3">
                   <Text weight="bold" className="pt-2 text-base">
                     {t("target.byBuilding")}
                   </Text>
-                  {data.buildings.map((row) => (
-                    <BuildingCard key={row.building.id} row={row} />
+                  {data.buildings.map((r) => (
+                    <BuildingCard key={r.building.id} row={r} onPress={() => setPicked(r.building.id)} />
                   ))}
                 </View>
               ) : null}
+              <DailyRevenueSection
+                data={revenue.data}
+                loading={revenue.isFetching && !refreshing}
+                error={revenue.error}
+                onRetry={() => revenue.refetch()}
+              />
             </>
           )}
         </Screen>
       ) : null}
     </>
+  );
+}
+
+/** "All" and one tab per building, like the other reception screens. */
+function BuildingTabs({
+  data,
+  value,
+  onChange,
+}: {
+  data: SalesTarget;
+  value: string | null;
+  onChange: (id: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const language = useLanguage();
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+      <Chip label={t("target.allBuildings")} selected={value === null} onPress={() => onChange(null)} />
+      {data.buildings.map((r) => (
+        <Chip
+          key={r.building.id}
+          label={buildingLabel(r.building, language === "en")}
+          selected={value === r.building.id}
+          onPress={() => onChange(r.building.id)}
+        />
+      ))}
+    </ScrollView>
   );
 }
 
@@ -302,7 +347,7 @@ function Stat({
   );
 }
 
-function BuildingCard({ row }: { row: TargetRow }) {
+function BuildingCard({ row, onPress }: { row: TargetRow; onPress: () => void }) {
   const { t } = useTranslation();
   const language = useLanguage();
   const percent = pct(row.achieved, row.target);
@@ -310,7 +355,12 @@ function BuildingCard({ row }: { row: TargetRow }) {
   const remaining = Math.max(0, row.target - row.achieved);
 
   return (
-    <View className="gap-2.5 rounded-2xl bg-surface p-4" style={shadow.card}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      className="gap-2.5 rounded-2xl bg-surface p-4 active:opacity-80"
+      style={shadow.card}
+    >
       <View className="flex-row items-center justify-between gap-3">
         <Text weight="semibold" className="flex-1 text-base" numberOfLines={1}>
           {buildingLabel(row.building, language === "en")}
@@ -339,7 +389,7 @@ function BuildingCard({ row }: { row: TargetRow }) {
           {remainingText(remaining, row.target, language, t)}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

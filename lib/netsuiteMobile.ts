@@ -634,3 +634,16 @@ export function fetchAvailability(netsuiteBuildingId: string, from: string, to: 
     callMobileSuitelet<NsAvailability>({ action: "availability", buildingIds: netsuiteBuildingId, from, to }),
   );
 }
+
+// ── Daily revenue (التقرير اليومي للإيرادات) ──────────────────────────────────
+
+export type NsDailyRevenue = { month: string; target: number; days: { date: string; revenue: number }[] };
+
+/** Revenue spread over each stay's nights, per day of the month, and the month target. */
+export function fetchDailyRevenue(netsuiteBuildingIds: string, month: string, fresh = false) {
+  const key = `drr|${netsuiteBuildingIds}|${month}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 5 * 60_000, () =>
+    callMobileSuitelet<NsDailyRevenue>({ action: "daily_revenue", buildingIds: netsuiteBuildingIds, month }),
+  );
+}

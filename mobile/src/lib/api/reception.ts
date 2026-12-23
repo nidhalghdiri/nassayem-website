@@ -420,3 +420,27 @@ export function fetchAvailability(from: string, to: string, buildingId: string |
   if (fresh) params.set('fresh', '1');
   return apiRequest(`/availability?${params.toString()}`, { schema: AvailabilitySchema });
 }
+
+// ── Daily revenue (التقرير اليومي للإيرادات) ──────────────────────────────────
+
+const RevenueFigures = { revenue: z.number(), target: z.number() };
+
+export const DailyRevenueSchema = z.object({
+  month: z.string(),
+  today: z.string(),
+  target: z.number(),
+  days: z.array(z.object({ date: z.string(), ...RevenueFigures })),
+  periods: z.array(
+    z.object({ index: z.number(), startDay: z.number(), endDay: z.number(), share: z.number(), ...RevenueFigures }),
+  ),
+  total: z.object(RevenueFigures).nullable(),
+});
+export type DailyRevenue = z.infer<typeof DailyRevenueSchema>;
+
+/** `buildingId` left out = all the user's buildings. */
+export function fetchDailyRevenue(month: string, buildingId: string | null, fresh = false) {
+  const params = new URLSearchParams({ month });
+  if (buildingId) params.set('building', buildingId);
+  if (fresh) params.set('fresh', '1');
+  return apiRequest(`/sales-target/daily?${params.toString()}`, { schema: DailyRevenueSchema });
+}

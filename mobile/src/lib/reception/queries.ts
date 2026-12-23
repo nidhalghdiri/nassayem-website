@@ -4,6 +4,7 @@ import {
   approveDailyReport,
   fetchAvailability,
   fetchCustomer,
+  fetchDailyRevenue,
   fetchDailyReport,
   fetchFrontDesk,
   fetchPayment,
@@ -197,6 +198,23 @@ export function useAvailability(from: string, to: string, buildingId: string | u
   /** Pull-to-refresh: skips the server cache too. */
   async function refreshFresh() {
     queryClient.setQueryData(queryKey, await fetchAvailability(from, to, buildingId, true));
+  }
+  return { ...query, refreshFresh };
+}
+
+/** Waits for the month (from the sales target) before loading. */
+export function useDailyRevenue(month: string | undefined, buildingId: string | null) {
+  const queryClient = useQueryClient();
+  const queryKey = ['daily-revenue', month ?? '', buildingId ?? 'all'];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => fetchDailyRevenue(month as string, buildingId),
+    enabled: !!month,
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+  async function refreshFresh() {
+    if (month) queryClient.setQueryData(queryKey, await fetchDailyRevenue(month, buildingId, true));
   }
   return { ...query, refreshFresh };
 }
