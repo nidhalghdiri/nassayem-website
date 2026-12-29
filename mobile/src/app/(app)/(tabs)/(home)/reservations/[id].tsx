@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { ArrowRight, BedDouble, MessageCircle, Phone, ShieldAlert, UserRound } from 'lucide-react-native';
+import { ArrowRight, BedDouble, HandCoins, MessageCircle, Phone, ShieldAlert, UserRound } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { I18nManager, Linking, Pressable, View } from 'react-native';
@@ -122,6 +122,26 @@ function ReservationBody({ data }: { data: ReservationDetail }) {
       </Card>
 
       <ReservationActionsSection data={data} />
+
+      {r.customerId && r.status !== 'CANCELLED' ? (
+        <Button
+          variant="secondary"
+          icon={HandCoins}
+          label={t('newPay.take')}
+          onPress={() =>
+            router.push({
+              pathname: '/payments/new',
+              params: {
+                customer: r.customerId!,
+                customerName: r.guestName ?? '',
+                building: r.building.id,
+                reservation: r.id,
+                reservationRef: r.ref ?? '',
+              },
+            })
+          }
+        />
+      ) : null}
 
       {/* Guest contact and money owed */}
       <Section title={t('reservations.guest')}>

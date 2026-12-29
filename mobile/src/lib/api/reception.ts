@@ -733,3 +733,119 @@ export const NEW_RES_REFUSALS = [
   'INVALID_WHATSAPP',
 ] as const;
 export type NewResRefusal = (typeof NEW_RES_REFUSALS)[number];
+
+// ── Take a payment ───────────────────────────────────────────────────────────
+
+export const PaymentMethodSchema = z.enum(['1', '7', '8']);
+export type PaymentMethodId = z.infer<typeof PaymentMethodSchema>;
+
+export const PaymentFormSchema = z.object({
+  today: z.string(),
+  buildings: z.array(BuildingSchema),
+  buildingId: z.string().nullable(),
+  setup: z
+    .object({
+      todayApproved: z.boolean(),
+      collectedBy: z.string().nullable(),
+      methods: z.array(
+        z.object({
+          id: PaymentMethodSchema,
+          kind: z.string(),
+          account: z.string().nullable(),
+          // The accounts staff can pick (as "Account" on the NetSuite form); first = suggested.
+          accounts: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
+        }),
+      ),
+    })
+    .nullable(),
+  charges: z
+    .object({
+      list: z.array(
+        z.object({
+          contractId: z.string(),
+          ref: z.string().nullable(),
+          reservationId: z.string().nullable(),
+          startDate: z.string().nullable(),
+          endDate: z.string().nullable(),
+          total: z.number(),
+          due: z.number(),
+        }),
+      ),
+      totalDue: z.number(),
+      otherDue: z.number(),
+    })
+    .nullable(),
+});
+export type PaymentForm = z.infer<typeof PaymentFormSchema>;
+
+export function fetchPaymentForm(
+  q: { building?: string; customer?: string; reservation?: string },
+  fresh = false,
+) {
+  const params = new URLSearchParams();
+  if (q.building) params.set('building', q.building);
+  if (q.customer) params.set('customer', q.customer);
+  if (q.reservation) params.set('reservation', q.reservation);
+  if (fresh) params.set('fresh', '1');
+  return apiRequest(`/payments/new?${params.toString()}`, { schema: PaymentFormSchema, timeoutMs: 60_000 });
+}
+
+export type NewPaymentInput = {
+  building: string;
+  customerId: string;
+  amount: number;
+  method: PaymentMethodId;
+  /** Picked account; left out = the suggested one. */
+  accountId?: string;
+  ref?: string;
+  note?: string;
+  reservationId?: string;
+};
+
+const PaymentResultSchema = z.object({
+  check: z.boolean(),
+  id: z.string().nullable(),
+  ref: z.string().nullable(),
+  existing: z.boolean(),
+  receiptSaved: z.boolean().nullable(),
+  date: z.string(),
+  amount: z.number(),
+  method: PaymentMethodSchema,
+  account: z.string().nullable(),
+  collectedBy: z.string().nullable(),
+  memo: z.string(),
+  applied: z.array(
+    z.object({
+      contractId: z.string(),
+      ref: z.string().nullable(),
+      startDate: z.string().nullable(),
+      endDate: z.string().nullable(),
+      due: z.number(),
+      amount: z.number(),
+    }),
+  ),
+  credit: z.number(),
+});
+export type PaymentResult = z.infer<typeof PaymentResultSchema>;
+
+/** `check` runs every NetSuite check and saves nothing; the card/transfer slip photo is optional for now. */
+export async function submitPayment(
+  input: NewPaymentInput,
+  check: boolean,
+  slip?: { uri: string; width: number; height: number } | null,
+) {
+  const form = new FormData();
+  form.append('check', check ? '1' : '0');
+  for (const [k, v] of Object.entries(input)) if (v !== undefined && v !== '') form.append(k, String(v));
+  if (!check && slip) form.append('file', new File(await compressPhoto(slip)), `slip-${Date.now()}.jpg`);
+  return apiRequest('/payments', {
+    method: 'POST',
+    formData: form,
+    schema: PaymentResultSchema,
+    timeoutMs: check ? 60_000 : 150_000,
+  });
+}
+
+/** Refusals the payment form explains; the error message is "CODE" or "CODE|detail". */
+export const PAYMENT_REFUSALS = ['REF_REQUIRED', 'DAY_APPROVED', 'NO_ACCOUNT', 'SLIP_REQUIRED', 'INVALID', 'NETSUITE_REFUSED'] as const;
+export type PaymentRefusal = (typeof PAYMENT_REFUSALS)[number];

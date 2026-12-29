@@ -9,6 +9,7 @@ import {
   fetchDailyReport,
   fetchFrontDesk,
   fetchNewReservationForm,
+  fetchPaymentForm,
   fetchPayment,
   fetchPayments,
   fetchReservation,
@@ -21,9 +22,11 @@ import {
   runReservationAction,
   searchCustomers,
   submitNewGuest,
+  submitPayment,
   submitNewReservation,
   uploadPaymentReceipt,
   type NewGuestInput,
+  type NewPaymentInput,
   type NewReservationInput,
   type PaymentRange,
   type ReservationAction,
@@ -330,6 +333,36 @@ export function useCreateReservation() {
       }
       return { customerId, result: await submitNewReservation({ ...reservation, customerId }, false) };
     },
+    onSettled: () => queryClient.invalidateQueries(),
+  });
+}
+
+/** The payment form: buildings, accounts per method and (with a guest) their unpaid contracts. */
+export function usePaymentForm(q: { building?: string; customer?: string; reservation?: string }) {
+  const queryClient = useQueryClient();
+  const queryKey = ['payment-form', q.building ?? 'default', q.customer ?? '', q.reservation ?? ''];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => fetchPaymentForm(q),
+    staleTime: 15_000,
+    placeholderData: keepPreviousData,
+  });
+  async function refreshFresh() {
+    queryClient.setQueryData(queryKey, await fetchPaymentForm(q, true));
+  }
+  return { ...query, refreshFresh };
+}
+
+export function useCheckPayment() {
+  return useMutation({ mutationFn: (input: NewPaymentInput) => submitPayment(input, true) });
+}
+
+/** Saves the payment; refreshes every list after (payments, daily report, balances). */
+export function useCreatePayment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { input: NewPaymentInput; slip: { uri: string; width: number; height: number } | null }) =>
+      submitPayment(v.input, false, v.slip),
     onSettled: () => queryClient.invalidateQueries(),
   });
 }

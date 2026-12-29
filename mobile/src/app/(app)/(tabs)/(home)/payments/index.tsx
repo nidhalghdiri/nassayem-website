@@ -1,5 +1,5 @@
 import { router, Stack } from "expo-router";
-import { HandCoins, Search } from "lucide-react-native";
+import { HandCoins, Plus, Search } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -127,7 +127,30 @@ export default function PaymentsScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: t("features.payments.title") }} />
+      <Stack.Screen
+        options={{
+          title: t("features.payments.title"),
+          headerRight: () => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("newPay.take")}
+              hitSlop={8}
+              onPress={() =>
+                router.push({
+                  pathname: "/payments/new",
+                  params: data?.buildingId ? { building: data.buildingId } : {},
+                })
+              }
+              className="flex-row items-center gap-1 px-1"
+            >
+              <Plus size={20} color={colors.brand} />
+              <Text weight="semibold" className="text-sm text-brand">
+                {t("newPay.add")}
+              </Text>
+            </Pressable>
+          ),
+        }}
+      />
       <SectionList
         className="flex-1 bg-background"
         contentContainerClassName="px-4 pb-10 pt-2"

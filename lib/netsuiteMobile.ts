@@ -876,3 +876,127 @@ export async function newReservation(
   if (save) cache.clear();
   return result;
 }
+
+// ── Take a payment ───────────────────────────────────────────────────────────
+
+export type NsPaymentAccount = { id: string; name: string | null } | null;
+export type NsPaymentSetup = {
+  buildingId: string;
+  todayApproved: boolean;
+  collectedBy: { id: string; name: string | null } | null;
+  /** Suggested account per method (the first of accountOptions). */
+  accounts: { "1": NsPaymentAccount; "7": NsPaymentAccount; "8": NsPaymentAccount };
+  /** The accounts the payment form offers this building, per method. */
+  accountOptions?: Record<"1" | "7" | "8", { id: string; name: string | null }[]>;
+};
+
+/** Each building's accounts per method, "Collected by" and today's approval. Cached 5 minutes. */
+export function fetchPaymentSetup(netsuiteBuildingIds: string, fresh = false) {
+  const key = `pay-setup|${netsuiteBuildingIds}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 5 * 60_000, () =>
+    callMobileSuitelet<{ today: string; buildings: NsPaymentSetup[] }>({
+      action: "payment_options",
+      buildingIds: netsuiteBuildingIds,
+    }),
+  );
+}
+
+export type NsOpenCharge = {
+  contractId: string;
+  ref: string | null;
+  reservationId: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  total: number;
+  due: number;
+};
+
+/** A guest's unpaid contracts in one building (one reservation when given), oldest first. */
+export function fetchOpenCharges(customerId: string, netsuiteBuildingId: string, scope: string, reservationId?: string) {
+  return callMobileSuitelet<{ charges: NsOpenCharge[]; totalDue: number; otherDue: number }>({
+    action: "open_charges",
+    customerId,
+    buildingId: netsuiteBuildingId,
+    buildingIds: scope,
+    ...(reservationId ? { reservationId } : {}),
+  });
+}
+
+export type PaymentMethodId = "1" | "7" | "8";
+
+export type NewPaymentInput = {
+  customerId: string;
+  amount: number;
+  method: PaymentMethodId;
+  /** The account picked on the form; empty = the suggested one. */
+  accountId?: string;
+  ref?: string;
+  note?: string;
+  reservationId?: string;
+};
+
+export type NsPaymentPreview = {
+  existing?: boolean;
+  id?: string;
+  ref?: string | null;
+  receiptSaved?: boolean | null;
+  date: string;
+  amount: number;
+  method: PaymentMethodId;
+  account: { id: string; name: string | null };
+  collectedBy: { id: string; name: string | null } | null;
+  memo: string;
+  applied: (NsOpenCharge & { amount: number })[];
+  unapplied: number;
+  netsuiteUnapplied: number;
+  openTotal: number;
+};
+
+/**
+ * check_payment (nothing saved) or create_payment. For card / transfer the
+ * slip rides like uploadPaymentReceipt: parked in R2 as base64, fetched by
+ * NetSuite before it saves, then deleted.
+ */
+export async function newPayment(
+  input: NewPaymentInput,
+  netsuiteBuildingId: string,
+  scope: string,
+  by: string,
+  save: boolean,
+  slip?: { ext: "jpg" | "png" | "pdf"; bytes: Buffer },
+): Promise<SuiteletResult<NsPaymentPreview>> {
+  const params: Record<string, unknown> = {
+    action: save ? "create_payment" : "check_payment",
+    buildingId: netsuiteBuildingId,
+    buildingIds: scope,
+    by,
+  };
+  for (const [k, v] of Object.entries(input)) if (v !== undefined && v !== "") params[k] = v;
+  if (!save) return callMobileSuitelet<NsPaymentPreview>(params, 60_000);
+
+  // The slip is optional for now: if it can't be parked, save the payment
+  // without it (receiptSaved false: staff add it later from the payment).
+  let key: string | null = null;
+  let slipFailed = false;
+  if (slip) {
+    key = `receipts-tmp/${randomUUID()}.b64`;
+    try {
+      params.fileUrl = await uploadToR2(key, Buffer.from(slip.bytes.toString("base64")), "text/plain");
+      params.ext = slip.ext;
+    } catch (err) {
+      console.error("[mobile] payment slip R2 upload failed, saving without it:", err);
+      key = null;
+      slipFailed = true;
+    }
+  }
+  try {
+    const result = await callMobileSuitelet<NsPaymentPreview>(params, 120_000);
+    if (result.ok && slipFailed && !result.data.existing) result.data.receiptSaved = false;
+    return result;
+  } finally {
+    // New payment: lists, the day's report and the guest's figures change.
+    cache.clear();
+    if (key) await deleteFromR2(key).catch((err) => console.error("[mobile] payment slip temp delete failed:", err));
+  }
+}
