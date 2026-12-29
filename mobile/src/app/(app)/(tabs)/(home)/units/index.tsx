@@ -93,7 +93,6 @@ export default function UnitsScreen() {
           style={{ fontFamily: fontFamily(language, 'regular'), textAlign: I18nManager.isRTL ? 'right' : 'left' }}
         />
       </View>
-      <Text className="text-xs text-faint">{t('reception.updated')}</Text>
     </View>
   ) : undefined;
 

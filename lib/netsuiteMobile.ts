@@ -76,9 +76,9 @@ export function isNetsuiteMobileConfigured(): boolean {
 
 type SuiteletResult<T> =
   | { ok: true; data: T }
-  | { ok: false; error: string; code?: string };
+  | { ok: false; error: string; code?: string; body?: Record<string, unknown> };
 
-async function callMobileSuitelet<T>(params: Record<string, unknown>): Promise<SuiteletResult<T>> {
+async function callMobileSuitelet<T>(params: Record<string, unknown>, timeoutMs?: number): Promise<SuiteletResult<T>> {
   if (!isNetsuiteMobileConfigured()) {
     return { ok: false, error: "NetSuite mobile API is not configured" };
   }
@@ -87,6 +87,7 @@ async function callMobileSuitelet<T>(params: Record<string, unknown>): Promise<S
     process.env.NETSUITE_MOBILE_API_URL as string,
     params,
     process.env.NETSUITE_MOBILE_TOKEN,
+    timeoutMs,
   );
 }
 
@@ -646,4 +647,117 @@ export function fetchDailyRevenue(netsuiteBuildingIds: string, month: string, fr
   return cached(key, 5 * 60_000, () =>
     callMobileSuitelet<NsDailyRevenue>({ action: "daily_revenue", buildingIds: netsuiteBuildingIds, month }),
   );
+}
+
+// ── Occupancy and unit status (تقرير نسبة الإشغال / حالة الشقق) ───────────────
+
+export type NsUnitStatus = {
+  units: {
+    id: string;
+    code: string;
+    buildingId: string;
+    floor: string | null;
+    statusId: string | null;
+    typeId: string | null;
+    inactive: boolean;
+  }[];
+};
+
+/** Every unit the reception dashboard counts, with floor and current status. */
+export function fetchUnitStatus(netsuiteBuildingIds: string, fresh = false) {
+  const key = `ustatus|${netsuiteBuildingIds}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 60_000, () => callMobileSuitelet<NsUnitStatus>({ action: "unit_status", buildingIds: netsuiteBuildingIds }));
+}
+
+// ── Customer statement (كشف حساب) ─────────────────────────────────────────────
+
+export type NsStatementRow = {
+  id: string;
+  type: string | null;
+  typeName: string | null;
+  ref: string | null;
+  date: string | null;
+  memo: string | null;
+  guest: string | null;
+  buildingId: string | null;
+  buildingName: string | null;
+  debit: number;
+  credit: number;
+  balance: number;
+  unit: string | null;
+  startDate: string | null;
+  endDate: string | null;
+};
+
+export type NsStatement = {
+  customer: {
+    id: string;
+    code: string | null;
+    name: string | null;
+    phone: string | null;
+    idPassport: string | null;
+    balance: number | null;
+  };
+  allBalance: number;
+  noBuilding: number;
+  rows: NsStatementRow[];
+};
+
+/**
+ * Every receivable transaction of the customer, oldest first. With buildings
+ * (comma list of NetSuite ids) only those buildings; "" = all buildings —
+ * never pass "" for a receptionist.
+ */
+export function fetchCustomerStatement(customerId: string, netsuiteBuildingIds: string, fresh = false) {
+  const key = `statement|${customerId}|${netsuiteBuildingIds}`;
+  if (fresh) cache.delete(key);
+  return cached(key, 30_000, () =>
+    callMobileSuitelet<NsStatement>({
+      action: "customer_statement",
+      customerId,
+      ...(netsuiteBuildingIds ? { buildingIds: netsuiteBuildingIds } : {}),
+    }),
+  );
+}
+
+// ── Reservation actions (check-in, contracts, check-out, cancel) ─────────────
+
+export type NsReservationActions = {
+  status: NsReservationStatus;
+  units: string[];
+  actions: ("CHECK_IN" | "CANCEL" | "CREATE_CONTRACTS" | "CHECK_OUT")[];
+  checkIn?: { notReady: string[]; waterMissing: string[] };
+  contractIds?: string[];
+  contracts?: { periods: { start: string; end: string; days: number }[] };
+  checkOut?: { waterMissing: string[] };
+};
+
+/** What can be done to the reservation now (read-only, never cached). */
+export function fetchReservationActions(id: string, netsuiteBuildingIds: string) {
+  return callMobileSuitelet<NsReservationActions>({ action: "reservation_actions", id, buildingIds: netsuiteBuildingIds });
+}
+
+export const RESERVATION_ACTIONS = {
+  CHECK_IN: "check_in",
+  CREATE_CONTRACTS: "create_contracts",
+  CHECK_OUT: "check_out",
+  CANCEL: "cancel_reservation",
+} as const;
+export type ReservationAction = keyof typeof RESERVATION_ACTIONS;
+
+/**
+ * Runs a reservation action in NetSuite. Afterwards every cached NetSuite read
+ * is dropped: units, reservations, front desk and occupancy all change.
+ */
+export async function runReservationAction(action: ReservationAction, id: string, netsuiteBuildingIds: string, by: string) {
+  const result = await callMobileSuitelet<{
+    status?: NsReservationStatus;
+    units?: string[];
+    contractIds?: string[];
+    brokerCommission?: { ok: false; message: string } | null;
+    journalQueued?: boolean | null;
+  }>({ action: RESERVATION_ACTIONS[action], id, buildingIds: netsuiteBuildingIds, by }, 240_000);
+  cache.clear();
+  return result;
 }

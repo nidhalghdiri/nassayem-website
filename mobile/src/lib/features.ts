@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import {
   CalendarSearch,
+  ChartPie,
   Banknote,
   Bell,
   Building2,
@@ -18,6 +19,7 @@ import {
   Landmark,
   MessageCircle,
   Receipt,
+  ScrollText,
   Shirt,
   ShoppingCart,
   Target,
@@ -39,8 +41,10 @@ export type FeatureKey =
   | 'customers'
   | 'units'
   | 'availability'
+  | 'occupancy'
   // Finance
   | 'payments'
+  | 'statement'
   | 'returns'
   | 'expenses'
   | 'purchases'
@@ -67,8 +71,10 @@ export const FEATURES: Record<FeatureKey, { icon: LucideIcon; color: string; liv
   customers: { icon: Contact, color: '#2563eb', live: true },
   units: { icon: Building2, color: '#0d9488', live: true },
   availability: { icon: CalendarSearch, color: '#059669', live: true },
+  occupancy: { icon: ChartPie, color: '#e11d48', live: true },
 
   payments: { icon: HandCoins, color: '#16a34a', live: true },
+  statement: { icon: ScrollText, color: '#0f766e', live: true },
   returns: { icon: Undo2, color: '#dc2626', live: false },
   expenses: { icon: Receipt, color: '#d97706', live: false },
   purchases: { icon: ShoppingCart, color: '#db2777', live: false },
@@ -94,11 +100,11 @@ export type SectionKey = 'reception' | 'finance' | 'operations' | 'hr';
 export const SECTION_KEYS: SectionKey[] = ['reception', 'finance', 'operations', 'hr'];
 
 export const SECTIONS: Record<SectionKey, { icon: LucideIcon; color: string; features: FeatureKey[] }> = {
-  reception: { icon: ConciergeBell, color: '#2a7475', features: ['reservations', 'checkInOut', 'customers', 'units', 'availability'] },
+  reception: { icon: ConciergeBell, color: '#2a7475', features: ['reservations', 'checkInOut', 'customers', 'units', 'availability', 'occupancy'] },
   finance: {
     icon: Landmark,
     color: '#15803d',
-    features: ['payments', 'returns', 'expenses', 'purchases', 'salesTarget', 'dailyReport'],
+    features: ['payments', 'statement', 'returns', 'expenses', 'purchases', 'salesTarget', 'dailyReport'],
   },
   operations: { icon: ClipboardCheck, color: '#c2410c', features: ['tasks', 'maintenance', 'laundry'] },
   hr: { icon: UsersRound, color: '#6d28d9', features: ['employeeInfo', 'leave', 'salary', 'penalties'] },
@@ -137,8 +143,10 @@ export function openFeature(key: FeatureKey) {
   else if (key === 'checkInOut') router.push('/front-desk');
   else if (key === 'units') router.push('/units');
   else if (key === 'availability') router.push('/availability');
+  else if (key === 'occupancy') router.push('/occupancy');
   else if (key === 'customers') router.push('/customers');
   else if (key === 'payments') router.push('/payments');
+  else if (key === 'statement') router.push({ pathname: '/customers', params: { pick: 'statement' } });
   else if (key === 'salesTarget') router.push('/sales-target');
   else if (key === 'dailyReport') router.push('/daily-report');
   else router.push({ pathname: '/soon/[feature]', params: { feature: key } });

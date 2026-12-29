@@ -444,3 +444,154 @@ export function fetchDailyRevenue(month: string, buildingId: string | null, fres
   if (fresh) params.set('fresh', '1');
   return apiRequest(`/sales-target/daily?${params.toString()}`, { schema: DailyRevenueSchema });
 }
+
+// ── Occupancy and unit status (تقرير نسبة الإشغال / حالة الشقق) ───────────────
+
+export const OccupancyStatusSchema = z.enum(['VACANT', 'OCCUPIED', 'CLEANING', 'MAINTENANCE']);
+export type OccupancyStatus = z.infer<typeof OccupancyStatusSchema>;
+
+const StatusCountsSchema = z.object({
+  total: z.number(),
+  VACANT: z.number(),
+  OCCUPIED: z.number(),
+  CLEANING: z.number(),
+  MAINTENANCE: z.number(),
+});
+export type StatusCounts = z.infer<typeof StatusCountsSchema>;
+
+export const OccupancySchema = z.object({
+  date: z.string(),
+  buildings: z.array(BuildingSchema),
+  buildingId: z.string().nullable(),
+  counts: StatusCountsSchema.nullable(),
+  byBuilding: z.array(z.object({ building: BuildingSchema, counts: StatusCountsSchema })),
+  floors: z.array(
+    z.object({
+      floor: z.string(),
+      units: z.array(z.object({ id: z.string(), code: z.string(), status: OccupancyStatusSchema, typeId: z.string().nullable() })),
+    }),
+  ),
+});
+export type Occupancy = z.infer<typeof OccupancySchema>;
+
+/** `buildingId` null = all the user's buildings. */
+export function fetchOccupancy(buildingId: string | null | undefined, fresh = false) {
+  const params = new URLSearchParams();
+  if (buildingId) params.set('building', buildingId);
+  if (fresh) params.set('fresh', '1');
+  const query = params.toString();
+  return apiRequest(`/occupancy${query ? `?${query}` : ''}`, { schema: OccupancySchema });
+}
+
+// ── Customer statement (كشف حساب) ─────────────────────────────────────────────
+
+export const StatementKindSchema = z
+  .enum(['RESERVATION', 'INVOICE', 'PAYMENT', 'CREDIT_MEMO', 'REFUND', 'JOURNAL', 'OTHER'])
+  .catch('OTHER');
+export type StatementKind = z.infer<typeof StatementKindSchema>;
+
+export const StatementSchema = z.object({
+  today: z.string(),
+  printedBy: z.string(),
+  customer: z.object({
+    id: z.string(),
+    number: z.string().nullable(),
+    name: z.string(),
+    phone: z.string().nullable(),
+    idPassport: z.string().nullable(),
+  }),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  buildings: z.array(BuildingSchema),
+  buildingId: z.string().nullable(),
+  partial: z.boolean(),
+  openingBalance: z.number(),
+  totalDebit: z.number(),
+  totalCredit: z.number(),
+  closingBalance: z.number(),
+  rows: z.array(
+    z.object({
+      id: z.string(),
+      kind: StatementKindSchema,
+      number: z.string().nullable(),
+      date: z.string().nullable(),
+      memo: z.string().nullable(),
+      building: BuildingSchema.nullable(),
+      buildingName: z.string().nullable(),
+      unit: z.string().nullable(),
+      startDate: z.string().nullable(),
+      endDate: z.string().nullable(),
+      debit: z.number(),
+      credit: z.number(),
+      balance: z.number(),
+    }),
+  ),
+});
+export type Statement = z.infer<typeof StatementSchema>;
+export type StatementRow = Statement['rows'][number];
+
+/** `from`/`to` null = from the start / up to today; `buildingId` null = every building the user may see. */
+export function fetchStatement(
+  customerId: string,
+  period: { from: string | null; to: string | null },
+  buildingId: string | null,
+  fresh = false,
+) {
+  const params = new URLSearchParams();
+  if (period.from) params.set('from', period.from);
+  if (period.to) params.set('to', period.to);
+  if (buildingId) params.set('building', buildingId);
+  if (fresh) params.set('fresh', '1');
+  const query = params.toString();
+  return apiRequest(`/customers/${customerId}/statement${query ? `?${query}` : ''}`, { schema: StatementSchema });
+}
+
+// ── Reservation actions (check-in, contracts, check-out, cancel) ─────────────
+
+export const ReservationActionSchema = z.enum(['CHECK_IN', 'CANCEL', 'CREATE_CONTRACTS', 'CHECK_OUT']);
+export type ReservationAction = z.infer<typeof ReservationActionSchema>;
+
+export const ReservationActionsSchema = z.object({
+  today: z.string(),
+  status: ReservationStatusSchema,
+  units: z.array(z.string()),
+  // Unknown future actions are dropped instead of failing older app builds.
+  actions: z.array(z.string()).transform((list) => list.filter((a): a is ReservationAction => ReservationActionSchema.safeParse(a).success)),
+  checkIn: z.object({ notReady: z.array(z.string()), waterMissing: z.array(z.string()) }).nullable(),
+  contractIds: z.array(z.string()),
+  contractPeriods: z.array(z.object({ start: z.string(), end: z.string(), days: z.number() })),
+  checkOut: z.object({ waterMissing: z.array(z.string()) }).nullable(),
+});
+export type ReservationActions = z.infer<typeof ReservationActionsSchema>;
+
+export function fetchReservationActions(id: string) {
+  return apiRequest(`/reservations/${id}/actions`, { schema: ReservationActionsSchema });
+}
+
+const ReservationActionResultSchema = z.object({
+  ok: z.literal(true),
+  status: ReservationStatusSchema.nullable(),
+  contracts: z.number().nullable(),
+  brokerWarning: z.string().nullable(),
+  journalQueued: z.boolean().nullable(),
+});
+export type ReservationActionResult = z.infer<typeof ReservationActionResultSchema>;
+
+/** Refusals NetSuite explains; the error message is "CODE" or "CODE|unit,unit". */
+export const ACTION_REFUSALS = [
+  'WRONG_STATUS',
+  'UNIT_NOT_READY',
+  'WATER_READING_REQUIRED',
+  'ALREADY_EXISTS',
+  'NO_PERIODS',
+  'CONTRACT_FAILED',
+  'NETSUITE_REFUSED',
+] as const;
+
+export function runReservationAction(id: string, action: ReservationAction) {
+  return apiRequest(`/reservations/${id}/actions`, {
+    method: 'POST',
+    body: { action },
+    schema: ReservationActionResultSchema,
+  });
+}

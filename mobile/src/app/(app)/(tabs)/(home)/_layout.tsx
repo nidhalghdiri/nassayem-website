@@ -19,6 +19,7 @@ export default function HomeStackLayout() {
       <Stack.Screen name="units/[id]" options={{ title: '' }} />
       <Stack.Screen name="customers/index" options={{ title: '' }} />
       <Stack.Screen name="customers/[id]" options={{ title: '' }} />
+      <Stack.Screen name="statement/[id]" options={{ title: '' }} />
       <Stack.Screen name="front-desk/index" options={{ title: '' }} />
       <Stack.Screen name="reservations/index" options={{ title: '' }} />
       <Stack.Screen name="reservations/[id]" options={{ title: '' }} />
@@ -27,6 +28,7 @@ export default function HomeStackLayout() {
       <Stack.Screen name="sales-target/index" options={{ title: '' }} />
       <Stack.Screen name="daily-report/index" options={{ title: '' }} />
       <Stack.Screen name="availability/index" options={{ title: '' }} />
+      <Stack.Screen name="occupancy/index" options={{ title: '' }} />
     </Stack>
   );
 }

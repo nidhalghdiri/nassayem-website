@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { ChevronRight, Contact, Search } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,9 +14,14 @@ import { useLanguage } from '@/lib/i18n/use-language';
 import { useCustomerSearch } from '@/lib/reception/queries';
 import { colors, shadow } from '@/lib/theme';
 
-/** العملاء — search every NetSuite customer. */
+/**
+ * العملاء — search every NetSuite customer. Opened from كشف حساب with
+ * `pick=statement`, a tap goes straight to that customer's statement.
+ */
 export default function CustomersScreen() {
   const { t } = useTranslation();
+  const { pick } = useLocalSearchParams<{ pick?: string }>();
+  const forStatement = pick === 'statement';
   const language = useLanguage();
   const [text, setText] = useState('');
   const [term, setTerm] = useState('');
@@ -33,7 +38,7 @@ export default function CustomersScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: t('features.customers.title') }} />
+      <Stack.Screen options={{ title: forStatement ? t('features.statement.title') : t('features.customers.title') }} />
       <FlatList
         className="flex-1 bg-background"
         contentContainerClassName="gap-2.5 px-4 pb-10 pt-2"
@@ -41,7 +46,7 @@ export default function CustomersScreen() {
         keyExtractor={(c) => c.id}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        renderItem={({ item }) => <CustomerRow customer={item} />}
+        renderItem={({ item }) => <CustomerRow customer={item} forStatement={forStatement} />}
         ListHeaderComponent={
           <View className="min-h-12 flex-row items-center gap-2 rounded-xl border border-border bg-surface px-3">
             <Search size={18} color={colors.faint} />
@@ -75,12 +80,18 @@ export default function CustomersScreen() {
   );
 }
 
-function CustomerRow({ customer: c }: { customer: Customer }) {
+function CustomerRow({ customer: c, forStatement }: { customer: Customer; forStatement: boolean }) {
   const { t } = useTranslation();
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() => router.push({ pathname: '/customers/[id]', params: { id: c.id } })}
+      onPress={() =>
+        router.push(
+          forStatement
+            ? { pathname: '/statement/[id]', params: { id: c.id } }
+            : { pathname: '/customers/[id]', params: { id: c.id } },
+        )
+      }
       className="flex-row items-center gap-3 rounded-2xl bg-surface p-3.5 active:opacity-80"
       style={shadow.card}>
       <Avatar name={c.name} size={44} />

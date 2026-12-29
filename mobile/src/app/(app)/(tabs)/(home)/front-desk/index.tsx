@@ -152,7 +152,7 @@ function Board({
     <View className="gap-3 pb-4">
       <BuildingPicker buildings={data.buildings} value={data.buildingId} onChange={onBuilding} />
       <Text className="text-sm text-muted">
-        {formatLongDate(new Date(Date.UTC(y, m - 1, d, 8)), language)} · {t('frontDesk.live')}
+        {formatLongDate(new Date(Date.UTC(y, m - 1, d, 8)), language)}
       </Text>
       <View className="flex-row gap-3">
         <ModeCard

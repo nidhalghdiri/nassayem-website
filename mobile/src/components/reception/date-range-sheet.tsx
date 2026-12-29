@@ -11,6 +11,7 @@ import { addDaysIso, formatDay, formatMonth } from '@/lib/reception/labels';
 import { colors, shadow } from '@/lib/theme';
 
 const MONTHS_AHEAD = 12;
+const MONTHS_BACK = 36;
 
 type Props = {
   visible: boolean;
@@ -18,16 +19,19 @@ type Props = {
   from: string;
   to: string;
   /** Longest stay the report accepts. */
-  maxNights: number;
+  maxNights?: number;
+  /** Past mode (statements): a from/to period up to today, newest month first. */
+  past?: boolean;
   onClose: () => void;
   onApply: (from: string, to: string) => void;
 };
 
 /**
  * Check-in / check-out picker, like booking apps: scroll the months, tap the
- * arrival day, then the departure day. Days before today are off.
+ * arrival day, then the departure day. Days before today are off — or, in
+ * past mode, days after today.
  */
-export function DateRangeSheet({ visible, today, from, to, maxNights, onClose, onApply }: Props) {
+export function DateRangeSheet({ visible, today, from, to, maxNights, past = false, onClose, onApply }: Props) {
   const { t } = useTranslation();
   const language = useLanguage();
   const insets = useSafeAreaInsets();
@@ -47,14 +51,15 @@ export function DateRangeSheet({ visible, today, from, to, maxNights, onClose, o
 
   const months = useMemo(() => {
     const [y, m] = today.split('-').map(Number);
-    return Array.from({ length: MONTHS_AHEAD }, (_, i) => {
-      const d = new Date(Date.UTC(y, m - 1 + i, 1));
+    return Array.from({ length: past ? MONTHS_BACK : MONTHS_AHEAD }, (_, i) => {
+      const d = new Date(Date.UTC(y, m - 1 + (past ? -i : i), 1));
       return d.toISOString().slice(0, 7);
     });
-  }, [today]);
+  }, [today, past]);
 
   function tap(day: string) {
-    if (!start || end || day <= start) {
+    // A period may start and end on the same day; a stay needs one night.
+    if (!start || end || (past ? day < start : day <= start)) {
       setStart(day);
       setEnd(null);
     } else {
@@ -62,7 +67,7 @@ export function DateRangeSheet({ visible, today, from, to, maxNights, onClose, o
     }
   }
 
-  const lastEnd = start && !end ? addDaysIso(start, maxNights) : null;
+  const lastEnd = start && !end && maxNights ? addDaysIso(start, maxNights) : null;
   const nights = start && end ? Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) : 0;
 
   return (
@@ -84,7 +89,7 @@ export function DateRangeSheet({ visible, today, from, to, maxNights, onClose, o
           <View className="mt-3 h-1.5 w-12 self-center rounded-full bg-border" />
           <View className="flex-row items-center gap-3 px-4 pb-2 pt-3">
             <Text weight="bold" className="flex-1 text-xl">
-              {t('avail.pickDates')}
+              {past ? t('statement.pickPeriod') : t('avail.pickDates')}
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -98,8 +103,16 @@ export function DateRangeSheet({ visible, today, from, to, maxNights, onClose, o
           </View>
 
           <View className="flex-row gap-2 px-4 pb-3">
-            <DateBox label={t('avail.checkIn')} value={start ? formatDay(start, language, false) : null} active={!start || !!end} />
-            <DateBox label={t('avail.checkOut')} value={end ? formatDay(end, language, false) : null} active={!!start && !end} />
+            <DateBox
+              label={past ? t('statement.from') : t('avail.checkIn')}
+              value={start ? formatDay(start, language, past) : null}
+              active={!start || !!end}
+            />
+            <DateBox
+              label={past ? t('statement.to') : t('avail.checkOut')}
+              value={end ? formatDay(end, language, past) : null}
+              active={!!start && !end}
+            />
           </View>
 
           <Weekdays />
@@ -115,6 +128,7 @@ export function DateRangeSheet({ visible, today, from, to, maxNights, onClose, o
                 month={item}
                 label={formatMonth(item, language)}
                 today={today}
+                past={past}
                 start={start}
                 end={end}
                 lastEnd={lastEnd}
@@ -138,7 +152,13 @@ export function DateRangeSheet({ visible, today, from, to, maxNights, onClose, o
             </Pressable>
             <Button
               className="flex-1"
-              label={nights > 0 ? t('avail.showNights', { count: nights }) : t('avail.pickCheckOut')}
+              label={
+                past
+                  ? t('statement.apply')
+                  : nights > 0
+                    ? t('avail.showNights', { count: nights })
+                    : t('avail.pickCheckOut')
+              }
               disabled={!start || !end}
               onPress={() => start && end && onApply(start, end)}
             />
@@ -184,6 +204,7 @@ const MonthGrid = memo(function MonthGrid({
   month,
   label,
   today,
+  past,
   start,
   end,
   lastEnd,
@@ -192,6 +213,7 @@ const MonthGrid = memo(function MonthGrid({
   month: string;
   label: string;
   today: string;
+  past: boolean;
   start: string | null;
   end: string | null;
   lastEnd: string | null;
@@ -213,12 +235,12 @@ const MonthGrid = memo(function MonthGrid({
       <View className="flex-row flex-wrap">
         {cells.map((day, i) => {
           if (!day) return <View key={`e${i}`} style={{ width: `${100 / 7}%`, height: 46 }} />;
-          const disabled = day < today || (lastEnd !== null && day > lastEnd);
+          const disabled = past ? day > today : day < today || (lastEnd !== null && day > lastEnd);
           const isEdge = day === start || day === end;
           const inRange = !!start && !!end && day > start && day < end;
           // The band joins check-in to check-out behind the circles.
-          const bandStart = !!start && !!end && day === start;
-          const bandEnd = !!start && !!end && day === end;
+          const bandStart = !!start && !!end && start !== end && day === start;
+          const bandEnd = !!start && !!end && start !== end && day === end;
           return (
             <Pressable
               key={day}

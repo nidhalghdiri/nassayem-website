@@ -94,7 +94,7 @@ export default function ReservationsScreen() {
       </View>
       {current ? (
         <Text className="text-xs text-muted">
-          {t(`reservations.count.${view}`, { count: current.reservations.length })} · {t('frontDesk.live')}
+          {t(`reservations.count.${view}`, { count: current.reservations.length })}
         </Text>
       ) : null}
     </View>

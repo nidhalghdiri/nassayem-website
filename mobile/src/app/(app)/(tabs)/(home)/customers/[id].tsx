@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { MessageCircle, Phone, ShieldAlert } from 'lucide-react-native';
+import { MessageCircle, Phone, ScrollText, ShieldAlert } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, View } from 'react-native';
@@ -99,6 +99,13 @@ function CustomerBody({ data }: { data: CustomerDetail }) {
         </View>
         {c.cashbackBalance ? <InfoRow label={t('reception.cashback')} value={formatMoney(c.cashbackBalance, language)} /> : null}
       </Card>
+
+      <Button
+        label={t('features.statement.title')}
+        icon={ScrollText}
+        variant="secondary"
+        onPress={() => router.push({ pathname: '/statement/[id]', params: { id: c.id } })}
+      />
 
       <Section title={`${t('reception.reservations')} (${reservations.length})`}>
         {reservations.length ? (

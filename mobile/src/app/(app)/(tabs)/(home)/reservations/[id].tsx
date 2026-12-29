@@ -6,6 +6,7 @@ import { I18nManager, Linking, Pressable, View } from 'react-native';
 
 import { buildingLabel } from '@shared/buildingLabel';
 
+import { ReservationActionsSection } from '@/components/reception/reservation-actions';
 import { InfoRow } from '@/components/reception/reservation-row';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -119,6 +120,8 @@ function ReservationBody({ data }: { data: ReservationDetail }) {
           </View>
         ) : null}
       </Card>
+
+      <ReservationActionsSection data={data} />
 
       {/* Guest contact and money owed */}
       <Section title={t('reservations.guest')}>

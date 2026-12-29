@@ -5,18 +5,23 @@ import {
   fetchAvailability,
   fetchCustomer,
   fetchDailyRevenue,
+  fetchOccupancy,
   fetchDailyReport,
   fetchFrontDesk,
   fetchPayment,
   fetchPayments,
   fetchReservation,
+  fetchReservationActions,
   fetchReservations,
   fetchSalesTarget,
+  fetchStatement,
   fetchUnit,
   fetchUnits,
+  runReservationAction,
   searchCustomers,
   uploadPaymentReceipt,
   type PaymentRange,
+  type ReservationAction,
   type ReservationView,
 } from '@/lib/api/reception';
 
@@ -217,4 +222,59 @@ export function useDailyRevenue(month: string | undefined, buildingId: string | 
     if (month) queryClient.setQueryData(queryKey, await fetchDailyRevenue(month, buildingId, true));
   }
   return { ...query, refreshFresh };
+}
+
+/** `buildingId`: undefined = the server's default, null = all buildings. */
+export function useOccupancy(buildingId: string | null | undefined) {
+  const queryClient = useQueryClient();
+  const queryKey = ['occupancy', buildingId === undefined ? 'default' : (buildingId ?? 'all')];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => fetchOccupancy(buildingId),
+    staleTime: STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+  async function refreshFresh() {
+    queryClient.setQueryData(queryKey, await fetchOccupancy(buildingId, true));
+  }
+  return { ...query, refreshFresh };
+}
+
+/** كشف حساب of one customer for a period and building tab. */
+export function useStatement(customerId: string, period: { from: string | null; to: string | null }, buildingId: string | null) {
+  const queryClient = useQueryClient();
+  const queryKey = ['statement', customerId, period.from ?? '', period.to ?? '', buildingId ?? 'all'];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => fetchStatement(customerId, period, buildingId),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+  async function refreshFresh() {
+    queryClient.setQueryData(queryKey, await fetchStatement(customerId, period, buildingId, true));
+  }
+  return { ...query, refreshFresh };
+}
+
+/** What can be done to the reservation now (asked fresh every time the screen opens). */
+export function useReservationActions(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['reservation-actions', id],
+    queryFn: () => fetchReservationActions(id),
+    enabled,
+    staleTime: 0,
+  });
+}
+
+/**
+ * Runs check-in / contracts / check-out / cancel. Afterwards everything is
+ * refetched: the reservation, lists, units, occupancy and availability all
+ * change (the website already dropped its NetSuite cache).
+ */
+export function useRunReservationAction(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (action: ReservationAction) => runReservationAction(id, action),
+    onSettled: () => queryClient.invalidateQueries(),
+  });
 }

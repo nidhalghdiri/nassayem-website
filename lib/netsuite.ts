@@ -141,9 +141,11 @@ export async function callNetsuiteSuitelet(
   params: Record<string, unknown>,
   /** Defaults to NETSUITE_M2M_TOKEN; Suitelets with their own secret pass it here. */
   token: string = process.env.NETSUITE_M2M_TOKEN || "",
+  /** Longer for writes that do a lot in NetSuite (e.g. creating contracts). */
+  timeoutMs: number = RESTLET_TIMEOUT_MS,
 ): Promise<{ ok: true; res: Response } | { ok: false; error: string }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), RESTLET_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const url = new URL(baseUrl);
     for (const [key, value] of Object.entries(params)) {
@@ -183,13 +185,14 @@ export async function callNetsuiteSuiteletJson<T>(
   baseUrl: string,
   params: Record<string, unknown>,
   token?: string,
+  timeoutMs?: number,
 ): Promise<
   | { ok: true; data: T }
   // `body` is the parsed error envelope when NetSuite sent one. Callers need it
   // for codes that carry extra fields (e.g. INVALID_STATUS + the current status).
   | { ok: false; error: string; code?: string; body?: Record<string, unknown> }
 > {
-  const call = await callNetsuiteSuitelet(baseUrl, params, token);
+  const call = await callNetsuiteSuitelet(baseUrl, params, token, timeoutMs);
   if (!call.ok) return { ok: false, error: call.error };
 
   const { res } = call;
