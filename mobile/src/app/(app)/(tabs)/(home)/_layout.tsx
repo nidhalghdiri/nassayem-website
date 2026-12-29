@@ -22,6 +22,7 @@ export default function HomeStackLayout() {
       <Stack.Screen name="statement/[id]" options={{ title: '' }} />
       <Stack.Screen name="front-desk/index" options={{ title: '' }} />
       <Stack.Screen name="reservations/index" options={{ title: '' }} />
+      <Stack.Screen name="reservations/new" options={{ title: '' }} />
       <Stack.Screen name="reservations/[id]" options={{ title: '' }} />
       <Stack.Screen name="payments/index" options={{ title: '' }} />
       <Stack.Screen name="payments/[id]" options={{ title: '' }} />

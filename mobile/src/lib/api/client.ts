@@ -49,13 +49,15 @@ type RequestOptions<T> = {
   /** Send the stored token (default true). */
   auth?: boolean;
   signal?: AbortSignal;
+  /** Give up after this long (default 20 s; uploads 2 min). For slow NetSuite saves. */
+  timeoutMs?: number;
 };
 
 const REQUEST_TIMEOUT_MS = 20_000;
 const UPLOAD_TIMEOUT_MS = 120_000;
 
 export async function apiRequest<T>(path: string, options: RequestOptions<T>): Promise<T> {
-  const { method = 'GET', body, formData, schema, auth = true, signal } = options;
+  const { method = 'GET', body, formData, schema, auth = true, signal, timeoutMs } = options;
 
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -65,7 +67,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
   // Plain AbortController: AbortSignal.timeout/any are not reliable on Hermes.
   const controller = new AbortController();
   // Photo uploads on mobile data can take a while.
-  const timer = setTimeout(() => controller.abort(), formData ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs ?? (formData ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS));
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort);
 

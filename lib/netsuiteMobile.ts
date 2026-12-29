@@ -761,3 +761,118 @@ export async function runReservationAction(action: ReservationAction, id: string
   cache.clear();
   return result;
 }
+
+// ── New guest & new reservation ──────────────────────────────────────────────
+
+export type NsOption = { id: string; name: string };
+
+export type NsNewReservationOptions = {
+  sources: NsOption[];
+  salesChannels: NsOption[];
+  brokers: NsOption[];
+  dialCodes: (NsOption & { code: string })[];
+  languages: NsOption[];
+  rules: { bookingCom: string; masara: string; masaraPercent: number };
+};
+
+/** Lists for the new reservation form (sources, channels, brokers, dial codes). Cached an hour. */
+export function fetchNewReservationOptions(fresh = false) {
+  const key = "newres-options";
+  if (fresh) cache.delete(key);
+  return cached(key, 60 * 60_000, () =>
+    callMobileSuitelet<NsNewReservationOptions>({ action: "new_reservation_options" }),
+  );
+}
+
+export type NewCustomerInput = {
+  name: string;
+  idPassport: string;
+  nationality?: string;
+  waCountry: string;
+  waLocal: string;
+  language: string;
+};
+
+/** check_customer (nothing saved) or create_customer, in one of the user's buildings. */
+export async function newCustomer(
+  input: NewCustomerInput,
+  netsuiteBuildingId: string,
+  scope: string,
+  by: string,
+  save: boolean,
+) {
+  const result = await callMobileSuitelet<{
+    id?: string;
+    number?: string | null;
+    name: string;
+    whatsapp?: string;
+    phone?: string;
+  }>(
+    {
+      action: save ? "create_customer" : "check_customer",
+      ...input,
+      buildingId: netsuiteBuildingId,
+      buildingIds: scope,
+      by,
+    },
+    save ? 60_000 : undefined,
+  );
+  if (save) cache.clear();
+  return result;
+}
+
+export type NewReservationInput = {
+  customerId?: string;
+  guestName?: string;
+  from: string;
+  to: string;
+  cycle: "1" | "2";
+  lines: { unitId: string; rate: number }[];
+  source: string;
+  salesChannel?: string;
+  commissionPercent?: number;
+  commissionAmount?: number;
+  brokerId?: string;
+  refCountry?: string;
+  refLocal?: string;
+  memo?: string;
+};
+
+export type NsNewReservation = {
+  existing?: boolean;
+  id?: string;
+  ref?: string | null;
+  total: number;
+  cycle: "1" | "2";
+  period: number;
+  nights?: number;
+  guestName?: string | null;
+  lines?: { unitId: string; code: string; rate: number; amount: number }[];
+  commissionPercent?: number | null;
+  commissionAmount?: number | null;
+  referrerId?: string | null;
+  referralDropped?: boolean;
+  brokerDropped?: boolean;
+};
+
+/** check_reservation (nothing saved) or create_reservation, in one of the user's buildings. */
+export async function newReservation(
+  input: NewReservationInput,
+  netsuiteBuildingId: string,
+  scope: string,
+  by: string,
+  save: boolean,
+) {
+  const { lines, ...rest } = input;
+  const params: Record<string, unknown> = {
+    action: save ? "create_reservation" : "check_reservation",
+    buildingId: netsuiteBuildingId,
+    buildingIds: scope,
+    lines: lines.map((l) => `${l.unitId}:${l.rate}`).join(","),
+    by,
+  };
+  for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== "") params[k] = v;
+  const result = await callMobileSuitelet<NsNewReservation>(params, save ? 120_000 : 60_000);
+  if (save) cache.clear();
+  return result;
+}

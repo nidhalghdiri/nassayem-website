@@ -593,5 +593,143 @@ export function runReservationAction(id: string, action: ReservationAction) {
     method: 'POST',
     body: { action },
     schema: ReservationActionResultSchema,
+    // Contracts + broker commission can take minutes in NetSuite (server allows 300 s).
+    timeoutMs: 300_000,
   });
 }
+
+// ── New reservation (and new guest) ──────────────────────────────────────────
+
+const OptionSchema = z.object({ id: z.string(), name: z.string() });
+export type NsOption = z.infer<typeof OptionSchema>;
+
+export const NewReservationFormSchema = z.object({
+  today: z.string(),
+  from: z.string(),
+  to: z.string(),
+  nights: z.number(),
+  /** Whole calendar months, as NetSuite counts a monthly stay. */
+  months: z.number(),
+  buildings: z.array(BuildingSchema),
+  buildingId: z.string().nullable(),
+  options: z.object({
+    sources: z.array(OptionSchema),
+    salesChannels: z.array(OptionSchema),
+    brokers: z.array(OptionSchema),
+    dialCodes: z.array(OptionSchema.extend({ code: z.string() })),
+    languages: z.array(OptionSchema),
+    rules: z.object({ bookingCom: z.string(), masara: z.string(), masaraPercent: z.number() }),
+  }),
+  units: z.array(
+    z.object({
+      id: z.string(),
+      code: z.string(),
+      typeId: z.string().nullable(),
+      type: z.string().nullable(),
+      /** Suggested nightly price (dynamic) and the lowest allowed (final); null when NetSuite has none. */
+      rate: z.number().nullable(),
+      minRate: z.number().nullable(),
+    }),
+  ),
+});
+export type NewReservationForm = z.infer<typeof NewReservationFormSchema>;
+export type NewReservationUnit = NewReservationForm['units'][number];
+
+/** Lists for the form and the units of the building free from `from` to `to`. */
+export function fetchNewReservationForm(from: string, to: string, buildingId: string | undefined, fresh = false) {
+  const params = new URLSearchParams({ from, to });
+  if (buildingId) params.set('building', buildingId);
+  if (fresh) params.set('fresh', '1');
+  return apiRequest(`/reservations/new?${params.toString()}`, { schema: NewReservationFormSchema, timeoutMs: 60_000 });
+}
+
+export type NewGuestInput = {
+  building: string;
+  name: string;
+  idPassport: string;
+  nationality?: string;
+  waCountry: string;
+  waLocal: string;
+  language: '1' | '2';
+};
+
+const NewGuestResultSchema = z.object({
+  check: z.boolean(),
+  id: z.string().nullable(),
+  number: z.string().nullable(),
+  name: z.string(),
+  phone: z.string().nullable(),
+});
+export type NewGuestResult = z.infer<typeof NewGuestResultSchema>;
+
+/** `check` runs NetSuite's checks and saves nothing. */
+export function submitNewGuest(input: NewGuestInput, check: boolean) {
+  return apiRequest('/customers', {
+    method: 'POST',
+    body: { ...input, check },
+    schema: NewGuestResultSchema,
+    timeoutMs: 90_000,
+  });
+}
+
+export type NewReservationInput = {
+  building: string;
+  customerId?: string;
+  guestName?: string;
+  from: string;
+  to: string;
+  cycle: '1' | '2';
+  lines: { unitId: string; rate: number }[];
+  source: string;
+  salesChannel?: string;
+  commissionPercent?: number;
+  commissionAmount?: number;
+  brokerId?: string;
+  refCountry?: string;
+  refLocal?: string;
+  memo?: string;
+};
+
+const NewReservationResultSchema = z.object({
+  check: z.boolean(),
+  id: z.string().nullable(),
+  ref: z.string().nullable(),
+  existing: z.boolean(),
+  cycle: z.enum(['DAILY', 'MONTHLY']),
+  period: z.number(),
+  nights: z.number().nullable(),
+  guestName: z.string().nullable(),
+  lines: z.array(z.object({ unitId: z.string(), code: z.string(), rate: z.number(), amount: z.number() })),
+  total: z.number(),
+  commissionPercent: z.number().nullable(),
+  commissionAmount: z.number().nullable(),
+  referral: z.boolean(),
+  referralDropped: z.boolean(),
+  brokerDropped: z.boolean(),
+});
+export type NewReservationResult = z.infer<typeof NewReservationResultSchema>;
+
+/** `check` runs every NetSuite check and saves nothing (the guest may not exist yet). */
+export function submitNewReservation(input: NewReservationInput, check: boolean) {
+  return apiRequest('/reservations', {
+    method: 'POST',
+    body: { ...input, check },
+    schema: NewReservationResultSchema,
+    timeoutMs: 150_000,
+  });
+}
+
+/** Refusals the form explains; the error message is "CODE" or "CODE|detail". */
+export const NEW_RES_REFUSALS = [
+  'UNIT_BUSY',
+  'BLACKLISTED',
+  'INVALID_REFERRAL',
+  'COMMISSION_REQUIRED',
+  'BROKER_DAILY_ONLY',
+  'REFERRAL_DAILY_ONLY',
+  'INVALID',
+  'NETSUITE_REFUSED',
+  'DUPLICATE_ID',
+  'INVALID_WHATSAPP',
+] as const;
+export type NewResRefusal = (typeof NEW_RES_REFUSALS)[number];

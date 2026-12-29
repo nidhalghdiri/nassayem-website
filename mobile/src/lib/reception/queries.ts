@@ -8,6 +8,7 @@ import {
   fetchOccupancy,
   fetchDailyReport,
   fetchFrontDesk,
+  fetchNewReservationForm,
   fetchPayment,
   fetchPayments,
   fetchReservation,
@@ -19,7 +20,11 @@ import {
   fetchUnits,
   runReservationAction,
   searchCustomers,
+  submitNewGuest,
+  submitNewReservation,
   uploadPaymentReceipt,
+  type NewGuestInput,
+  type NewReservationInput,
   type PaymentRange,
   type ReservationAction,
   type ReservationView,
@@ -275,6 +280,56 @@ export function useRunReservationAction(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (action: ReservationAction) => runReservationAction(id, action),
+    onSettled: () => queryClient.invalidateQueries(),
+  });
+}
+
+/** The new reservation form's lists and the building's free units for the stay. */
+export function useNewReservationForm(from: string, to: string, buildingId: string | undefined) {
+  const queryClient = useQueryClient();
+  const queryKey = ['new-reservation', from, to, buildingId ?? 'default'];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => fetchNewReservationForm(from, to, buildingId),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+  async function refreshFresh() {
+    queryClient.setQueryData(queryKey, await fetchNewReservationForm(from, to, buildingId, true));
+  }
+  return { ...query, refreshFresh };
+}
+
+export function useCheckNewGuest() {
+  return useMutation({ mutationFn: (input: NewGuestInput) => submitNewGuest(input, true) });
+}
+
+export function useCheckNewReservation() {
+  return useMutation({ mutationFn: (input: NewReservationInput) => submitNewReservation(input, true) });
+}
+
+/** Saves the guest (when new), then the reservation; refreshes every list after. */
+export function useCreateReservation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      guest,
+      reservation,
+      onGuestCreated,
+    }: {
+      guest: NewGuestInput | null;
+      reservation: NewReservationInput;
+      /** The guest is kept even if the reservation then fails: the form switches to them. */
+      onGuestCreated: (id: string, name: string) => void;
+    }) => {
+      let customerId = reservation.customerId;
+      if (!customerId && guest) {
+        const created = await submitNewGuest(guest, false);
+        customerId = created.id ?? undefined;
+        if (customerId) onGuestCreated(customerId, created.name);
+      }
+      return { customerId, result: await submitNewReservation({ ...reservation, customerId }, false) };
+    },
     onSettled: () => queryClient.invalidateQueries(),
   });
 }

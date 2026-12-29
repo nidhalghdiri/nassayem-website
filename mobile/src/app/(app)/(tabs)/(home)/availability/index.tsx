@@ -1,11 +1,12 @@
 import { router, Stack } from 'expo-router';
-import { CalendarDays, CalendarSearch, ChevronRight } from 'lucide-react-native';
+import { CalendarDays, CalendarPlus, CalendarSearch, ChevronRight } from 'lucide-react-native';
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { I18nManager, Pressable, ScrollView, View } from 'react-native';
 
 import { BuildingPicker } from '@/components/reception/building-picker';
 import { DateRangeSheet } from '@/components/reception/date-range-sheet';
+import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
 import { Segmented } from '@/components/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
@@ -242,7 +243,9 @@ function Results({
       {list.length === 0 ? (
         <EmptyState icon={CalendarSearch} message={show === 'available' ? t('avail.noneFree') : t('avail.noUnits')} />
       ) : (
-        list.map((u) => <UnitCard key={u.id} unit={u} from={data.from} nights={data.nights} />)
+        list.map((u) => (
+          <UnitCard key={u.id} unit={u} from={data.from} to={data.to} nights={data.nights} buildingId={data.buildingId} />
+        ))
       )}
     </View>
   );
@@ -267,7 +270,19 @@ function Legend() {
   );
 }
 
-const UnitCard = memo(function UnitCard({ unit: u, from, nights }: { unit: AvailabilityUnit; from: string; nights: number }) {
+const UnitCard = memo(function UnitCard({
+  unit: u,
+  from,
+  to,
+  nights,
+  buildingId,
+}: {
+  unit: AvailabilityUnit;
+  from: string;
+  to: string;
+  nights: number;
+  buildingId: string | null;
+}) {
   const { t } = useTranslation();
   const language = useLanguage();
   const flip = { transform: [{ scaleX: I18nManager.isRTL ? -1 : 1 }] };
@@ -290,6 +305,16 @@ const UnitCard = memo(function UnitCard({ unit: u, from, nights }: { unit: Avail
       </View>
 
       {u.available && u.price ? <PriceBox price={u.price} nights={nights} /> : null}
+
+      {u.available && buildingId ? (
+        <Button
+          label={t('newRes.book')}
+          icon={CalendarPlus}
+          onPress={() =>
+            router.push({ pathname: '/reservations/new', params: { building: buildingId, from, to, unit: u.id } })
+          }
+        />
+      ) : null}
 
       <DayStrip days={u.days} from={from} />
 

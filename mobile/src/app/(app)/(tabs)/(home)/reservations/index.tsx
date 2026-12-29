@@ -1,5 +1,5 @@
 import { router, Stack } from 'expo-router';
-import { CalendarDays, Phone, Search } from 'lucide-react-native';
+import { CalendarDays, Phone, Plus, Search } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { I18nManager, Linking, Pressable, RefreshControl, SectionList, TextInput, View } from 'react-native';
@@ -102,7 +102,26 @@ export default function ReservationsScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: t('features.reservations.title') }} />
+      <Stack.Screen
+        options={{
+          title: t('features.reservations.title'),
+          headerRight: () => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('newRes.add')}
+              hitSlop={8}
+              onPress={() =>
+                router.push({ pathname: '/reservations/new', params: data?.buildingId ? { building: data.buildingId } : {} })
+              }
+              className="flex-row items-center gap-1 px-1">
+              <Plus size={20} color={colors.brand} />
+              <Text weight="semibold" className="text-sm text-brand">
+                {t('newRes.add')}
+              </Text>
+            </Pressable>
+          ),
+        }}
+      />
       <SectionList
         className="flex-1 bg-background"
         contentContainerClassName="px-4 pb-10 pt-2"
