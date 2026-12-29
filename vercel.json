@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/cron/campaigns",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/chatbot-followup",
       "schedule": "0 0 * * *"
     },

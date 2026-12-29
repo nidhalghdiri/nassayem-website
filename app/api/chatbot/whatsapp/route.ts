@@ -26,6 +26,7 @@ import {
   markWhatsAppMessageRead,
 } from "@/lib/whatsapp";
 import { mirrorWhatsAppMedia, downloadWhatsAppMediaToBuffer } from "@/lib/chatbot/whatsappMedia";
+import { applyCampaignStatus, handleCampaignReply } from "@/lib/marketing/inbound";
 import { transcribeAudio } from "@/lib/chatbot/transcribe";
 import {
   handleWhatsAppCallEvents,
@@ -419,7 +420,9 @@ export async function POST(req: NextRequest) {
       }
 
       // Delivery statuses cover every template we send (campaigns, staff
-      // notifications), so they are recorded even when the chatbot is off.
+      // notifications), so they are recorded even when the chatbot is off. So
+      // are campaign replies and opt-outs; an opt-out never reaches the bot.
+      const optOutMessageIds = new Set<string>();
       for (const entry of body.entry ?? []) {
         for (const change of entry.changes ?? []) {
           if (change.field !== "messages") continue;
@@ -429,6 +432,9 @@ export async function POST(req: NextRequest) {
           if (value.statuses && Array.isArray(value.statuses) && value.statuses.length > 0) {
             for (const st of value.statuses as any[]) {
               if (!st.id) continue;
+              await applyCampaignStatus(st).catch((err) =>
+                console.error("[campaign] status update failed:", err),
+              );
               const metaStatus = st.status; // "sent", "delivered", "read", "failed"
               const updateData: { status?: string; error?: string } = {};
 
@@ -462,6 +468,19 @@ export async function POST(req: NextRequest) {
               }
             }
           }
+
+          for (const msg of value.messages ?? []) {
+            if (!msg.from) continue;
+            const optedOut = await handleCampaignReply(
+              msg.from,
+              extractText(msg),
+              value.metadata?.phone_number_id,
+            ).catch((err) => {
+              console.error("[campaign] reply handling failed:", err);
+              return false;
+            });
+            if (optedOut) optOutMessageIds.add(msg.id);
+          }
         }
       }
 
@@ -480,7 +499,7 @@ export async function POST(req: NextRequest) {
           // single reply (sequential awaits would each think they were the last).
           // Per-message isolation: one bad message must not fail the batch.
           await Promise.all(
-            value.messages.map((msg) =>
+            value.messages.filter((msg) => !optOutMessageIds.has(msg.id)).map((msg) =>
               handleInboundMessage(msg, value).catch((err) =>
                 console.error("[chatbot/whatsapp] message handling failed:", err),
               ),

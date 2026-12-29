@@ -1212,7 +1212,7 @@ model Recommendation {
 }
 
 // ------------------------------------------------------
-// MODELS — Campaigns (Customer Ratings)
+// MODELS — WhatsApp campaigns
 // ------------------------------------------------------
 
 enum CampaignCustomerStatus {
@@ -1220,6 +1220,71 @@ enum CampaignCustomerStatus {
   SENT_WAITING
   IN_PROGRESS
   DONE
+}
+
+enum CampaignType {
+  PROMOTION // replies go to the normal chatbot
+  SURVEY // replies start the feedback conversation
+}
+
+enum CampaignStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  RUNNING
+  PAUSED
+  COMPLETED
+}
+
+// Delivery of one campaign message. SENDING = claimed by a worker; a row is
+// never claimed twice, so nobody is messaged twice.
+enum CampaignSendStatus {
+  PENDING
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SKIPPED // opted out of marketing messages
+}
+
+model Campaign {
+  id     String         @id @default(uuid())
+  name   String
+  type   CampaignType   @default(PROMOTION)
+  status CampaignStatus @default(DRAFT)
+
+  // Approved Meta template, copied when it is chosen (see lib/marketing/templates.ts)
+  templateName     String?
+  templateLanguage String?
+  template         Json?
+  // One entry per {{n}} of the template body (CampaignVariable[])
+  variables        Json    @default("[]")
+  headerImageUrl   String?
+
+  createdBy     String? // display names, kept for the record
+  approvedBy    String?
+  submittedAt   DateTime?
+  approvedAt    DateTime?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  rejectionNote String?   @db.Text
+  pauseReason   String?   @db.Text // set when sending stopped by itself
+
+  recipients CampaignCustomer[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+}
+
+// Customers who asked not to receive marketing messages.
+model WhatsAppOptOut {
+  phone  String @id // digits only
+  source String // "customer" (replied stop) | "meta" | "staff"
+
+  createdAt DateTime @default(now())
 }
 
 model CustomerCategory {
@@ -1236,6 +1301,7 @@ model CustomerCategory {
 model CampaignCustomer {
   id                 String    @id @default(uuid())
   campaignId         String    @default("KHAREEF_2026")
+  campaign           Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   netsuiteCustomerId String?
   name               String
   phone              String
@@ -1256,10 +1322,20 @@ model CampaignCustomer {
   subjects       String[]               @default([])
   sentimentScore Int?
 
+  data        Json? // every column of the imported file, for template variables
+  sendStatus  CampaignSendStatus @default(PENDING)
+  sendError   String?            @db.Text
+  waMessageId String?            @unique
+  claimedAt   DateTime?
+  sentAt      DateTime?
+  deliveredAt DateTime?
+  readAt      DateTime?
+  repliedAt   DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([campaignId])
+  @@index([campaignId, sendStatus])
   @@index([status])
   @@index([phone])
 }

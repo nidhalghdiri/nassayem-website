@@ -461,6 +461,47 @@ async function sendTemplate(
   bodyParams: string[],
   buttonUrlSuffix?: string,   // dynamic suffix for URL button (e.g. taskId)
 ): Promise<WhatsAppSendResult> {
+  const components: object[] = [
+    {
+      type: "body",
+      parameters: bodyParams.map((text) => ({ type: "text", text })),
+    },
+  ];
+
+  // Add URL button component when the template has one registered
+  if (buttonUrlSuffix !== undefined) {
+    components.push({
+      type: "button",
+      sub_type: "url",
+      index: "0",
+      parameters: [{ type: "text", text: buttonUrlSuffix }],
+    });
+  }
+
+  return sendTemplateMessage({ to, templateName, languageCode, components, bodyParams });
+}
+
+export type TemplateSendResult = WhatsAppSendResult & {
+  waMessageId?: string;
+  /** The server has no WhatsApp credentials; nothing was sent. */
+  notConfigured?: boolean;
+};
+
+/** Sends an approved template with ready-made components, and logs it. */
+export async function sendTemplateMessage({
+  to,
+  templateName,
+  languageCode,
+  components,
+  bodyParams,
+}: {
+  to: string;
+  templateName: string;
+  languageCode: string;
+  components: object[];
+  /** The body values, for the log. */
+  bodyParams: string[];
+}): Promise<TemplateSendResult> {
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const token = process.env.WHATSAPP_ACCESS_TOKEN;
 
@@ -486,27 +527,10 @@ async function sendTemplate(
         error,
       });
     }
-    return { ok: false, error };
+    return { ok: false, error, notConfigured: true };
   }
 
   if (!cleanTo) return { ok: false, error: "empty recipient" };
-
-  const components: object[] = [
-    {
-      type: "body",
-      parameters: bodyParams.map((text) => ({ type: "text", text })),
-    },
-  ];
-
-  // Add URL button component when the template has one registered
-  if (buttonUrlSuffix !== undefined) {
-    components.push({
-      type: "button",
-      sub_type: "url",
-      index: "0",
-      parameters: [{ type: "text", text: buttonUrlSuffix }],
-    });
-  }
 
   const payload = {
     messaging_product: "whatsapp",
@@ -536,8 +560,9 @@ async function sendTemplate(
       return { ok: false, error: err };
     }
     const data = await res.json().catch(() => ({}) as Record<string, any>);
-    await logSend({ ...logBase, status: "SENT", waMessageId: data?.messages?.[0]?.id });
-    return { ok: true };
+    const waMessageId: string | undefined = data?.messages?.[0]?.id;
+    await logSend({ ...logBase, status: "SENT", waMessageId });
+    return { ok: true, waMessageId };
   } catch (e) {
     console.error("[WhatsApp] Network error:", e);
     await logSend({ ...logBase, status: "FAILED", error: String(e) });
@@ -715,29 +740,6 @@ export async function notifyLaundryUpdate({
       orderId,
     ).catch(console.error);
   }
-}
-
-/**
- * Notify a Khareef campaign customer to ask for their rating/survey.
- * Template: ns_customer_survey (AR)
- * Body Params: [1] name (assumed, adjust if the template has no parameters)
- */
-export async function sendCustomerSurveyTemplate(
-  to: string,
-  name: string,
-  templateName: string = "ns_customer_survey"
-): Promise<WhatsAppSendResult> {
-  const cleanTo = to.replace(/\D/g, "");
-  if (!cleanTo) return { ok: false, error: "empty recipient" };
-
-  const flatName = name.replace(/\s+/g, " ").trim().slice(0, 100) || "عميلنا العزيز";
-  
-  return sendTemplate(
-    cleanTo,
-    templateName,
-    "ar",
-    [flatName], // Assuming {{1}} is the customer's name. Remove or change if your template has different variables!
-  );
 }
 
 // ── Purchase request notifications (NetSuite-triggered) ──────────────────────

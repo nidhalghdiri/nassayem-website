@@ -1481,7 +1481,8 @@ const submitSurveyFeedback = defineTool({
           { phone: input.phone },
           { phone: input.phone.replace("+", "") },
           { phone: "+" + input.phone.replace("+", "") }
-        ]
+        ],
+        campaign: { type: "SURVEY" },
       },
       orderBy: { createdAt: "desc" },
     });

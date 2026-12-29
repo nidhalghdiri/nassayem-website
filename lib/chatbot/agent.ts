@@ -20,16 +20,15 @@ import { getChatbotSettings, type ChatbotSettings } from "./config";
 import { buildSystemPrompt, salalahTodayISO } from "./prompt";
 import { getAnthropicTools, executeChatbotTool } from "./tools";
 import { checkChatbotRateLimit } from "./rateLimit";
-import { isSurveyTemplate } from "@/lib/marketing/surveyTemplates";
-import { getSentTemplateText } from "@/lib/marketing/templateText";
+import { CAMPAIGN_REPLY_MS } from "@/lib/marketing/inbound";
+import { bodyText, renderBody, resolveVariables } from "@/lib/marketing/template";
+import { campaignTemplate, campaignVariables } from "@/lib/marketing/campaigns";
 import { isPrivateMedia, downloadPrivateImageBase64 } from "./media";
 
 const MAX_TOOL_ITERATIONS = 5;
 const HISTORY_MESSAGES = 30; // includes replayed tool results
 const MAX_INBOUND_CHARS = 2000;
 const TOOL_REPLAY_CHARS = 700; // per tool result, when replayed into history
-// How long after a marketing message a reply is still treated as related to it.
-const PROMO_CONTEXT_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_VISION_IMAGES = 4; // images attached from the customer's latest turn
 
 export type ChatbotTurnResult = {
@@ -390,7 +389,7 @@ export async function generateReply(params: {
       ],
       status: { in: ["SENT_WAITING", "IN_PROGRESS"] }
     },
-    include: { category: true },
+    include: { campaign: true },
     orderBy: { createdAt: "desc" },
   });
 
@@ -403,14 +402,14 @@ export async function generateReply(params: {
       });
     }
 
-    const templateName = campaignCustomer.category?.whatsappTemplateId;
-    if (isSurveyTemplate(templateName)) {
+    const { campaign } = campaignCustomer;
+    if (campaign.type === "SURVEY") {
       const checkin = campaignCustomer.checkinDate ? new Date(campaignCustomer.checkinDate).toLocaleDateString() : "unknown";
       const checkout = campaignCustomer.checkoutDate ? new Date(campaignCustomer.checkoutDate).toLocaleDateString() : "unknown";
 
       const surveyInstructions = `
 <survey_campaign>
-You are the Nassayem Quality Assurance Agent. This customer recently stayed with us during Khareef 2026.
+You are the Nassayem Quality Assurance Agent. This customer recently stayed with us (campaign: ${campaign.name}).
 Customer Name: ${campaignCustomer.name}
 Phone: ${campaignCustomer.phone}
 Stay Info: Building: ${campaignCustomer.building ?? "Unknown"}, Unit: ${campaignCustomer.unitNumber ?? "Unknown"}, Type: ${campaignCustomer.unitType ?? "Unknown"}
@@ -426,13 +425,20 @@ You recently sent them a WhatsApp message asking for feedback on their stay. The
 </survey_campaign>
 `;
       system = surveyInstructions + "\n\n" + system;
-    } else if (Date.now() - campaignCustomer.updatedAt.getTime() < PROMO_CONTEXT_MS) {
-      const template = await getSentTemplateText(templateName!);
+    } else if (
+      campaignCustomer.sentAt &&
+      Date.now() - campaignCustomer.sentAt.getTime() < CAMPAIGN_REPLY_MS
+    ) {
+      const template = campaignTemplate(campaign);
+      const message = renderBody(
+        bodyText(template?.components ?? []),
+        resolveVariables(campaignVariables(campaign), campaignCustomer),
+      );
       system += `
 
 <marketing_campaign>
-We recently sent this customer a WhatsApp marketing message (template "${templateName}"). They may be replying to it.
-${template ? `Message text: ${template}` : "The message text is not available: if they ask about details you cannot confirm with your tools, say so and offer to connect them with the team."}
+We recently sent this customer this WhatsApp marketing message. They may be replying to it.
+Message text: ${message}
 Help them as usual with your normal tools. Do not ask for feedback about a past stay, and do not promise prices or terms beyond the message text and your tools.
 </marketing_campaign>`;
     }

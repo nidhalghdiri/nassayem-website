@@ -5,13 +5,13 @@
 
 import { hasManagerAccess } from "@/lib/tasks/constants";
 
-/** Can this role prepare campaigns (import customers, manage categories)? */
+/** Can this role prepare campaigns, run approved ones and create templates? */
 export function canPrepareCampaigns(role: string | null | undefined): boolean {
   return hasManagerAccess(role) || role === "MARKETING";
 }
 
-/** Can this role send a campaign? Marketing prepares, a manager sends. */
-export function canSendCampaigns(role: string | null | undefined): boolean {
+/** Can this role approve a campaign? Nothing is sent without it. */
+export function canApproveCampaigns(role: string | null | undefined): boolean {
   return hasManagerAccess(role);
 }
 
@@ -22,8 +22,13 @@ export function canViewWhatsAppLog(role: string | null | undefined): boolean {
 
 // Many admin pages have no role check of their own, so MARKETING is confined to
 // this list centrally (middleware + admin layout) instead of page by page.
-const MARKETING_HOME = "/admin/customer-rating";
-const MARKETING_PATHS = [MARKETING_HOME, "/admin/whatsapp-log", "/admin/login"];
+const MARKETING_HOME = "/admin/campaigns";
+const MARKETING_PATHS = [
+  MARKETING_HOME,
+  "/admin/whatsapp-settings",
+  "/admin/whatsapp-log",
+  "/admin/login",
+];
 
 /**
  * Where to send this role instead of `pathname` (which includes the locale),
