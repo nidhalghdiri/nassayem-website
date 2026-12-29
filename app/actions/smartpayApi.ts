@@ -1,5 +1,6 @@
 "use server";
 
+import { requireManager } from "@/lib/adminAuth";
 import {
   encryptSmartPayRequest,
   decryptSmartPayResponse,
@@ -16,6 +17,7 @@ const ACCESS_CODE = process.env.SMARTPAY_ACCESS_CODE || "";
  * Used to verify a transaction's status directly with the bank.
  */
 export async function checkOrderStatus(shortOrderId: string) {
+  await requireManager();
   const jsonRequest = JSON.stringify({
     order_no: shortOrderId,
   });
@@ -73,6 +75,7 @@ export async function refundBooking(
   amountToRefund: number,
   bankReferenceNo: string,
 ) {
+  await requireManager();
   const formattedAmount = Number(amountToRefund).toFixed(3);
   const refundRefNo = `REF-${bookingId.substring(0, 8)}-${Date.now()}`;
 
@@ -136,6 +139,7 @@ export async function lookupOrders(
   toDate: string,
   pageNumber: number = 1,
 ) {
+  await requireManager();
   const jsonRequest = JSON.stringify({
     from_date: fromDate, // Format must be dd-mm-yyyy
     to_date: toDate, // Format must be dd-mm-yyyy

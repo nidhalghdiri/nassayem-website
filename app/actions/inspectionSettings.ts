@@ -1,9 +1,11 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireManager } from "@/lib/adminAuth";
 import { revalidatePath } from "next/cache";
 
 export async function createCategory(formData: FormData, locale: string) {
+  await requireManager();
   const nameEn = formData.get("nameEn") as string;
   const nameAr = formData.get("nameAr") as string;
 
@@ -17,6 +19,7 @@ export async function createCategory(formData: FormData, locale: string) {
 }
 
 export async function updateCategory(id: string, formData: FormData, locale: string) {
+  await requireManager();
   const nameEn = formData.get("nameEn") as string;
   const nameAr = formData.get("nameAr") as string;
 
@@ -29,11 +32,13 @@ export async function updateCategory(id: string, formData: FormData, locale: str
 }
 
 export async function deleteCategory(id: string, locale: string) {
+  await requireManager();
   await prisma.inspectionCategory.delete({ where: { id } });
   revalidatePath(`/${locale}/admin/settings`);
 }
 
 export async function addItem(categoryId: string, formData: FormData, locale: string) {
+  await requireManager();
   const labelEn = formData.get("labelEn") as string;
   const labelAr = formData.get("labelAr") as string;
 
@@ -51,6 +56,7 @@ export async function addItem(categoryId: string, formData: FormData, locale: st
 }
 
 export async function deleteItem(id: string, locale: string) {
+  await requireManager();
   await prisma.inspectionItem.delete({ where: { id } });
   revalidatePath(`/${locale}/admin/settings`);
 }

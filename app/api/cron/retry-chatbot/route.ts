@@ -8,6 +8,12 @@ export const maxDuration = 300; // 5 minutes max on Vercel Pro
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
+  // Vercel sends "Authorization: Bearer $CRON_SECRET" when CRON_SECRET is set.
+  const secret = process.env.CRON_SECRET;
+  if (secret && req.headers.get("authorization") !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     // 1. Fetch conversations with status PENDING_RETRY
     const pendingConversations = await prisma.chatbotConversation.findMany({

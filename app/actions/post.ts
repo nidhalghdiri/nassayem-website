@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireManager } from "@/lib/adminAuth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { uploadToR2 } from "@/lib/r2";
@@ -15,6 +16,7 @@ function generateSlug(title: string) {
 }
 
 export async function createPost(formData: FormData, locale: string) {
+  await requireManager();
   const titleEn = formData.get("titleEn") as string;
   const titleAr = formData.get("titleAr") as string;
   const contentEn = formData.get("contentEn") as string;
@@ -76,6 +78,7 @@ export async function updatePost(
   formData: FormData,
   locale: string,
 ) {
+  await requireManager();
   const titleEn = formData.get("titleEn") as string;
   const titleAr = formData.get("titleAr") as string;
   const contentEn = formData.get("contentEn") as string;
@@ -124,6 +127,7 @@ export async function updatePost(
 }
 
 export async function deletePost(id: string, locale: string) {
+  await requireManager();
   // Optional: delete image from Supabase if needed
   await prisma.post.delete({ where: { id } });
   revalidatePath(`/${locale}/admin/blog`);

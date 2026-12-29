@@ -1,11 +1,13 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireManager } from "@/lib/adminAuth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { RentType, UnitType } from "@prisma/client";
 
 export async function createUnit(formData: FormData, locale: string) {
+  await requireManager();
   // 1. Extract Strings
   const buildingId = formData.get("buildingId") as string;
   const unitCode = formData.get("unitCode") as string;
@@ -66,6 +68,7 @@ export async function updateUnit(
   formData: FormData,
   locale: string,
 ) {
+  await requireManager();
   // Extract all the same fields as createUnit
   const buildingId = formData.get("buildingId") as string;
   const unitCode = formData.get("unitCode") as string;

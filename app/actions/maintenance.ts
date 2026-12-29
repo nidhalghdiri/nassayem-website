@@ -3,8 +3,19 @@
 import prisma from "@/lib/prisma";
 import { EquipmentStatus, EquipmentVisitStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import { getCurrentAdminUser } from "@/lib/adminAuth";
+import { EQUIPMENT_LIST_ROLES } from "@/lib/maintenance/roles";
+
+/** Anyone who works with Tasks can open the scan page. */
+const SCAN_ROLES = [...EQUIPMENT_LIST_ROLES, "RECEPTIONIST", "HOUSEKEEPING"];
+
+async function requireRole(roles: string[]): Promise<void> {
+  const user = await getCurrentAdminUser();
+  if (!user || !roles.includes(user.role)) throw new Error("Forbidden");
+}
 
 export async function getEquipments() {
+  await requireRole(EQUIPMENT_LIST_ROLES);
   return await prisma.equipment.findMany({
     include: {
       building: true,
@@ -22,6 +33,7 @@ export async function getEquipments() {
 }
 
 export async function getEquipmentById(id: string) {
+  await requireRole(EQUIPMENT_LIST_ROLES);
   return await prisma.equipment.findUnique({
     where: { id },
     include: {
@@ -36,6 +48,7 @@ export async function getEquipmentById(id: string) {
 }
 
 export async function getEquipmentByQrCode(qrCode: string) {
+  await requireRole(SCAN_ROLES);
   return await prisma.equipment.findUnique({
     where: { qrCode },
     include: {
@@ -46,12 +59,14 @@ export async function getEquipmentByQrCode(qrCode: string) {
 }
 
 export async function getEquipmentTypes() {
+  await requireRole(EQUIPMENT_LIST_ROLES);
   return await prisma.equipmentType.findMany({
     orderBy: { nameAr: "asc" }
   });
 }
 
 export async function createEquipmentType(data: { nameAr: string; nameEn?: string }) {
+  await requireRole(EQUIPMENT_LIST_ROLES);
   const t = await prisma.equipmentType.create({
     data: {
       nameAr: data.nameAr,
@@ -69,6 +84,7 @@ export async function logMaintenanceVisit(data: {
   actionTaken: string;
   status: EquipmentVisitStatus;
 }) {
+  await requireRole(SCAN_ROLES);
   const visit = await prisma.equipmentVisit.create({
     data: {
       equipmentId: data.equipmentId,
@@ -104,6 +120,7 @@ export async function createEquipment(data: {
   typeId: string;
   brandModel: string;
 }) {
+  await requireRole(EQUIPMENT_LIST_ROLES);
   const equipment = await prisma.equipment.create({
     data: {
       qrCode: data.qrCode,
@@ -127,6 +144,7 @@ export async function updateEquipment(id: string, data: {
   brandModel?: string;
   status?: EquipmentStatus;
 }) {
+  await requireRole(EQUIPMENT_LIST_ROLES);
   const equipment = await prisma.equipment.update({
     where: { id },
     data,

@@ -3,7 +3,8 @@
 import prisma from "@/lib/prisma";
 import { encryptSmartPayRequest } from "@/lib/smartpay";
 import { revalidatePath } from "next/cache";
-import { requireManager, getCurrentAdminUser } from "@/lib/adminAuth";
+import { requireManager, getCurrentAdminUser, getBuildingScopeFilter } from "@/lib/adminAuth";
+import { hasManagerAccess } from "@/lib/tasks/constants";
 import { notifyNetsuitePaymentSucceeded } from "@/lib/netsuite";
 import { sendWhatsAppDocument } from "@/lib/whatsapp";
 
@@ -120,9 +121,21 @@ export async function startNetsuitePaymentCheckout(
 }
 
 /**
- * Admin-only: void an unpaid payment link.
+ * Void an unpaid payment link. Managers may void any; receptionists only those
+ * of their assigned buildings (the same rule as the NetSuite Payments page).
  */
 export async function voidNetsuitePayment(id: string) {
+  const user = await getCurrentAdminUser();
+  if (!user || !(hasManagerAccess(user.role) || user.role === "RECEPTIONIST")) {
+    throw new Error("Forbidden");
+  }
+  const scope = await getBuildingScopeFilter(user);
+  const payment = await prisma.netsuitePayment.findFirst({
+    where: { id, ...(scope ?? {}) },
+    select: { id: true },
+  });
+  if (!payment) throw new Error("Forbidden: payment is outside your assigned buildings");
+
   await prisma.netsuitePayment.update({
     where: { id },
     data: { status: "VOIDED" },

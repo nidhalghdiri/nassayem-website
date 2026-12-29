@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireManager } from "@/lib/adminAuth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { uploadToR2 } from "@/lib/r2";
@@ -56,6 +57,7 @@ function parseRows(formData: FormData): PromotionRowInput[] {
 }
 
 export async function createPromotion(formData: FormData, locale: string) {
+  await requireManager();
   const titleEn = formData.get("titleEn") as string;
   const titleAr = formData.get("titleAr") as string;
   const descriptionEn = (formData.get("descriptionEn") as string) || null;
@@ -106,6 +108,7 @@ export async function updatePromotion(
   formData: FormData,
   locale: string,
 ) {
+  await requireManager();
   const titleEn = formData.get("titleEn") as string;
   const titleAr = formData.get("titleAr") as string;
   const descriptionEn = (formData.get("descriptionEn") as string) || null;
@@ -157,6 +160,7 @@ export async function updatePromotion(
 }
 
 export async function deletePromotion(id: string, locale: string) {
+  await requireManager();
   await prisma.promotion.delete({ where: { id } });
   revalidatePath(`/${locale}/admin/promotions`);
   revalidatePath(`/${locale}`);

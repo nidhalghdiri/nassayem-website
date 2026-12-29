@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireManager } from "@/lib/adminAuth";
 import { uploadToR2, deleteFromR2 } from "@/lib/r2";
 import { supabaseAdmin } from "@/lib/supabase";
 import { revalidatePath } from "next/cache";
@@ -10,6 +11,7 @@ export async function uploadUnitImage(
   unitId: string,
   locale: string,
 ) {
+  await requireManager();
   const file = formData.get("image") as File;
 
   if (!file || file.size === 0) {
@@ -53,6 +55,7 @@ export async function deleteUnitImage(
   unitId: string,
   locale: string,
 ) {
+  await requireManager();
   try {
     if (imageUrl.includes("supabase.co")) {
       // Legacy Supabase image

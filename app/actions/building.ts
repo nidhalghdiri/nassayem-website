@@ -1,11 +1,13 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireManager } from "@/lib/adminAuth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { uploadToR2 } from "@/lib/r2";
 
 export async function createBuilding(formData: FormData, locale: string) {
+  await requireManager();
   const nameEn = formData.get("nameEn") as string;
   const nameAr = formData.get("nameAr") as string;
   const shortName = (formData.get("shortName") as string)?.trim() || null;
@@ -62,6 +64,7 @@ export async function updateBuilding(
   formData: FormData,
   locale: string,
 ) {
+  await requireManager();
   const nameEn = formData.get("nameEn") as string;
   const nameAr = formData.get("nameAr") as string;
   const shortName = (formData.get("shortName") as string)?.trim() || null;
