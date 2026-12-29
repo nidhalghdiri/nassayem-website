@@ -2,14 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getCurrentAdminUser } from "@/lib/adminAuth";
 import { sendCustomerSurveyTemplate } from "@/lib/whatsapp";
-import { hasManagerAccess } from "@/lib/tasks/constants";
+import { DEFAULT_SURVEY_TEMPLATE } from "@/lib/marketing/surveyTemplates";
+import { canSendCampaigns } from "@/lib/marketing/permissions";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
     const adminUser = await getCurrentAdminUser();
-    if (!adminUser || !hasManagerAccess(adminUser.role)) {
+    if (!adminUser || !canSendCampaigns(adminUser.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -27,17 +28,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No pending customers found for given IDs" }, { status: 400 });
     }
 
-    let successCount = 0;
+    const sentIds: string[] = [];
+    let failedCount = 0;
 
     for (const customer of customers) {
       // Send template
-      const templateId = customer.category?.whatsappTemplateId || "ns_customer_survey";
-      await sendCustomerSurveyTemplate(customer.phone, customer.name, templateId);
+      const templateId = customer.category?.whatsappTemplateId || DEFAULT_SURVEY_TEMPLATE;
+      const sent = await sendCustomerSurveyTemplate(customer.phone, customer.name, templateId);
+
+      // Not accepted by Meta: leave the customer PENDING so the send can be
+      // retried. The error itself is in the WhatsApp log.
+      if (!sent.ok) {
+        failedCount++;
+        continue;
+      }
+
+      // Recorded before anything else can fail, so nobody is messaged twice.
+      await prisma.campaignCustomer.update({
+        where: { id: customer.id },
+        data: { status: "SENT_WAITING" },
+      });
+      sentIds.push(customer.id);
 
       // Create a conversation for them so the webhook knows who they are when they reply
       // The ingest step in the webhook finds this or creates it, but it's good practice.
       // We also log the initial send so it shows in transcripts if needed.
-      const conversation = await prisma.chatbotConversation.upsert({
+      await prisma.chatbotConversation.upsert({
         where: {
           channel_externalId: { channel: "WHATSAPP", externalId: customer.phone },
         },
@@ -49,17 +65,12 @@ export async function POST(req: NextRequest) {
           language: "ar",
         },
       });
-
-      // Update status
-      await prisma.campaignCustomer.update({
-        where: { id: customer.id },
-        data: { status: "SENT_WAITING" },
-      });
-
-      successCount++;
     }
 
-    return NextResponse.json({ success: true, count: successCount }, { status: 200 });
+    return NextResponse.json(
+      { success: true, count: sentIds.length, failedCount, sentIds },
+      { status: 200 },
+    );
   } catch (error: any) {
     console.error("[campaign/send] Failed:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });

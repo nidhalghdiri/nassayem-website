@@ -1,11 +1,16 @@
 import { NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
 import Papa from 'papaparse';
-
-const prisma = new PrismaClient();
+import prisma from '@/lib/prisma';
+import { getCurrentAdminUser } from '@/lib/adminAuth';
+import { canPrepareCampaigns } from '@/lib/marketing/permissions';
 
 export async function POST(req: Request) {
   try {
+    const adminUser = await getCurrentAdminUser();
+    if (!adminUser || !canPrepareCampaigns(adminUser.role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
 

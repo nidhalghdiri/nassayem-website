@@ -5,6 +5,7 @@ import {
   ADMIN_COOKIE_NAME,
   safeAdminNext,
 } from "@/lib/authSession";
+import { marketingRedirect } from "@/lib/marketing/permissions";
 
 const locales = ["en", "ar"];
 const defaultLocale = "en";
@@ -95,6 +96,11 @@ export async function middleware(request: NextRequest) {
       const login = new URL(`/${locale}/admin/login`, request.url);
       login.searchParams.set("next", next);
       return NextResponse.redirect(login);
+    }
+
+    const marketingHome = marketingRedirect(adminSession?.role, pathname, locale);
+    if (marketingHome) {
+      return NextResponse.redirect(new URL(marketingHome, request.url));
     }
 
     if (isLoginPage && adminSession) {

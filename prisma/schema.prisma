@@ -63,6 +63,7 @@ enum StaffRole {
   HOUSEKEEPING
   MAINTENANCE
   LAUNDRY // Laundry-place operator — receives, processes and marks laundry ready
+  MARKETING // WhatsApp campaigns and message log only
 }
 
 // ------------------------------------------------------

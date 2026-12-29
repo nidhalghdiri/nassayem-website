@@ -4,7 +4,7 @@ import prisma from "@/lib/prisma";
 import { getCurrentAdminUser } from "@/lib/adminAuth";
 import { buildWhatsAppLogWhere } from "@/lib/adminWhatsAppLogFilters";
 import { buildExcel, excelHeaders, type ExcelColumn } from "@/lib/excel";
-import { hasManagerAccess } from "@/lib/tasks/constants";
+import { canViewWhatsAppLog } from "@/lib/marketing/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -29,9 +29,9 @@ export async function GET(req: NextRequest) {
   if (!adminUser) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  // Manager-only, mirroring the page guard: the log spans every building and
-  // carries customer phone numbers.
-  if (!hasManagerAccess(adminUser.role)) {
+  // Same rule as the page: the log spans every building and carries customer
+  // phone numbers.
+  if (!canViewWhatsAppLog(adminUser.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

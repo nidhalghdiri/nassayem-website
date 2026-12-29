@@ -13,7 +13,8 @@ export type TStaffRole =
   | "RECEPTIONIST"
   | "HOUSEKEEPING"
   | "MAINTENANCE"
-  | "LAUNDRY";
+  | "LAUNDRY"
+  | "MARKETING";
 
 /**
  * Roles that carry the full manager permission set. ACCOUNTANT and ADMIN start
@@ -152,5 +153,10 @@ export const STAFF_ROLE_CONFIG: Record<
     labelEn: "Laundry",
     labelAr: "مغسلة",
     badge: "bg-indigo-100 text-indigo-700",
+  },
+  MARKETING: {
+    labelEn: "Marketing",
+    labelAr: "تسويق",
+    badge: "bg-pink-100 text-pink-700",
   },
 };

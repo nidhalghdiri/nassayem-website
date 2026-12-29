@@ -20,12 +20,16 @@ import { getChatbotSettings, type ChatbotSettings } from "./config";
 import { buildSystemPrompt, salalahTodayISO } from "./prompt";
 import { getAnthropicTools, executeChatbotTool } from "./tools";
 import { checkChatbotRateLimit } from "./rateLimit";
+import { isSurveyTemplate } from "@/lib/marketing/surveyTemplates";
+import { getSentTemplateText } from "@/lib/marketing/templateText";
 import { isPrivateMedia, downloadPrivateImageBase64 } from "./media";
 
 const MAX_TOOL_ITERATIONS = 5;
 const HISTORY_MESSAGES = 30; // includes replayed tool results
 const MAX_INBOUND_CHARS = 2000;
 const TOOL_REPLAY_CHARS = 700; // per tool result, when replayed into history
+// How long after a marketing message a reply is still treated as related to it.
+const PROMO_CONTEXT_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_VISION_IMAGES = 4; // images attached from the customer's latest turn
 
 export type ChatbotTurnResult = {
@@ -371,7 +375,8 @@ export async function generateReply(params: {
   });
 
   // --- CAMPAIGN CUSTOMER SURVEY OVERRIDE ---
-  // If this customer is part of an active campaign, prepend the survey instructions.
+  // A reply to a survey campaign prepends the survey instructions. A reply to any
+  // other campaign is a normal chat; the bot is only told which message it follows.
   // We match the externalId (phone) against the database.
   let phone = externalId;
   if (!phone.startsWith("+")) phone = "+" + phone;
@@ -385,6 +390,7 @@ export async function generateReply(params: {
       ],
       status: { in: ["SENT_WAITING", "IN_PROGRESS"] }
     },
+    include: { category: true },
     orderBy: { createdAt: "desc" },
   });
 
@@ -397,10 +403,12 @@ export async function generateReply(params: {
       });
     }
 
-    const checkin = campaignCustomer.checkinDate ? new Date(campaignCustomer.checkinDate).toLocaleDateString() : "unknown";
-    const checkout = campaignCustomer.checkoutDate ? new Date(campaignCustomer.checkoutDate).toLocaleDateString() : "unknown";
+    const templateName = campaignCustomer.category?.whatsappTemplateId;
+    if (isSurveyTemplate(templateName)) {
+      const checkin = campaignCustomer.checkinDate ? new Date(campaignCustomer.checkinDate).toLocaleDateString() : "unknown";
+      const checkout = campaignCustomer.checkoutDate ? new Date(campaignCustomer.checkoutDate).toLocaleDateString() : "unknown";
 
-    const surveyInstructions = `
+      const surveyInstructions = `
 <survey_campaign>
 You are the Nassayem Quality Assurance Agent. This customer recently stayed with us during Khareef 2026.
 Customer Name: ${campaignCustomer.name}
@@ -417,7 +425,17 @@ You recently sent them a WhatsApp message asking for feedback on their stay. The
 5. If the customer suddenly asks to make a new booking, you CAN STILL fulfill their booking request using your normal tools (search_units, check_availability, etc.). However, make sure to submit their survey feedback first if they gave any.
 </survey_campaign>
 `;
-    system = surveyInstructions + "\n\n" + system;
+      system = surveyInstructions + "\n\n" + system;
+    } else if (Date.now() - campaignCustomer.updatedAt.getTime() < PROMO_CONTEXT_MS) {
+      const template = await getSentTemplateText(templateName!);
+      system += `
+
+<marketing_campaign>
+We recently sent this customer a WhatsApp marketing message (template "${templateName}"). They may be replying to it.
+${template ? `Message text: ${template}` : "The message text is not available: if they ask about details you cannot confirm with your tools, say so and offer to connect them with the team."}
+Help them as usual with your normal tools. Do not ask for feedback about a past stay, and do not promise prices or terms beyond the message text and your tools.
+</marketing_campaign>`;
+    }
   }
   // --- END CAMPAIGN OVERRIDE ---
 

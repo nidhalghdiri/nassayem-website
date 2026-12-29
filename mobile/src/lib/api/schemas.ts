@@ -10,6 +10,7 @@ export const StaffRoleSchema = z.enum([
   'HOUSEKEEPING',
   'MAINTENANCE',
   'LAUNDRY',
+  'MARKETING',
 ]);
 
 export const LanguageSchema = z.enum(['en', 'ar']);

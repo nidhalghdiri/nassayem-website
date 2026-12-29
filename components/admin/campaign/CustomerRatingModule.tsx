@@ -19,9 +19,12 @@ type Props = {
   initialCustomers: SerializedCampaignCustomer[];
   categories: { id: string; name: string; whatsappTemplateId: string | null }[];
   locale: string;
+  /** Managers send; the marketing team only prepares the list. */
+  canSend: boolean;
+  canOpenChats: boolean;
 };
 
-export default function CustomerRatingModule({ initialCustomers, categories: initialCategories, locale }: Props) {
+export default function CustomerRatingModule({ initialCustomers, categories: initialCategories, locale, canSend, canOpenChats }: Props) {
   const isEn = locale === "en";
   const router = useRouter();
 
@@ -118,6 +121,7 @@ export default function CustomerRatingModule({ initialCustomers, categories: ini
     const allIds = Array.from(selectedIds);
     setSendProgress({ current: 0, total: allIds.length });
     let successCount = 0;
+    let failedCount = 0;
     
     try {
       const chunkSize = 100;
@@ -135,9 +139,11 @@ export default function CustomerRatingModule({ initialCustomers, categories: ini
         
         if (res.ok) {
           successCount += data.count;
+          failedCount += data.failedCount;
+          const sentIds = new Set<string>(data.sentIds);
           // Update the UI immediately for this chunk
           setCustomers(prev => prev.map(c => 
-            chunk.includes(c.id) ? { ...c, status: "SENT_WAITING" } : c
+            sentIds.has(c.id) ? { ...c, status: "SENT_WAITING" } : c
           ));
           setSendProgress({ current: Math.min(i + chunkSize, allIds.length), total: allIds.length });
         } else {
@@ -148,7 +154,10 @@ export default function CustomerRatingModule({ initialCustomers, categories: ini
       }
 
       setSelectedIds(new Set());
-      alert(isEn ? `Successfully sent ${successCount} surveys!` : `تم إرسال ${successCount} استبيان بنجاح!`);
+      const failedNote = failedCount === 0 ? "" : isEn
+        ? `\n${failedCount} could not be sent and stay Pending. See the WhatsApp Log for the reason.`
+        : `\nتعذّر إرسال ${failedCount} وبقيت قيد الانتظار. راجع سجل واتساب لمعرفة السبب.`;
+      alert((isEn ? `Sent ${successCount} surveys.` : `تم إرسال ${successCount} استبيان.`) + failedNote);
     } catch (err) {
       console.error(err);
       alert(isEn ? "An unexpected error occurred." : "حدث خطأ غير متوقع.");
@@ -251,7 +260,7 @@ export default function CustomerRatingModule({ initialCustomers, categories: ini
               >
                 {isEn ? "Clear Selection" : "إلغاء التحديد"}
               </button>
-              <button
+              {canSend && <button
                 onClick={handleSendSurvey}
                 disabled={isSending}
                 className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700 transition-colors flex items-center gap-2"
@@ -270,7 +279,7 @@ export default function CustomerRatingModule({ initialCustomers, categories: ini
                     {isEn ? `Send Survey (${selectedIds.size})` : `إرسال الاستبيان (${selectedIds.size})`}
                   </>
                 )}
-              </button>
+              </button>}
             </>
           )}
 
@@ -445,7 +454,7 @@ export default function CustomerRatingModule({ initialCustomers, categories: ini
                   </td>
                   <td className="px-6 py-4 text-center space-x-2">
                     {/* Link to view Chatbot Conversation based on Phone Number */}
-                    {customer.conversationId ? (
+                    {customer.conversationId && !canOpenChats ? null : customer.conversationId ? (
                       <button 
                         className="text-nassayem hover:underline font-medium"
                         onClick={() => router.push(`/${locale}/admin/chatbot/conversations/${customer.conversationId}`)}

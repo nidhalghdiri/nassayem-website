@@ -48,9 +48,9 @@ export async function requireMobileUser(): Promise<AdminUser | NextResponse> {
 export type MobileModule = "tasks";
 
 export function getMobileModules(role: string): MobileModule[] {
-  // Every staff role except the laundry operator works with Tasks
+  // Every staff role except the laundry operator and marketing works with Tasks
   // (see ROLE_NAV_ACCESS in components/admin/AdminSidebar.tsx).
-  return role === "LAUNDRY" ? [] : ["tasks"];
+  return role === "LAUNDRY" || role === "MARKETING" ? [] : ["tasks"];
 }
 
 export type MobileBuilding = {

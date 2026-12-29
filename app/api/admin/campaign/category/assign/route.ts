@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getCurrentAdminUser } from "@/lib/adminAuth";
-import { hasManagerAccess } from "@/lib/tasks/constants";
+import { canPrepareCampaigns } from "@/lib/marketing/permissions";
 
 export async function POST(req: NextRequest) {
   try {
     const adminUser = await getCurrentAdminUser();
-    if (!adminUser || !hasManagerAccess(adminUser.role)) {
+    if (!adminUser || !canPrepareCampaigns(adminUser.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

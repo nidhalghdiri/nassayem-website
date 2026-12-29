@@ -1,7 +1,10 @@
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import AdminSidebar from "@/components/admin/AdminSidebar";
 import AdminLocaleSwitcher from "@/components/admin/AdminLocaleSwitcher";
 import { logoutAdmin } from "@/app/actions/auth";
 import { getCurrentAdminUser } from "@/lib/adminAuth";
+import { marketingRedirect } from "@/lib/marketing/permissions";
 
 type AdminLayoutProps = {
   children: React.ReactNode;
@@ -25,6 +28,13 @@ export default async function AdminLayout({
   }
 
   const userRole = adminUser.role ?? "MANAGER";
+
+  // The middleware checks the role stored in the session token, which is stale
+  // after a role change; this repeats the check with the role in the database.
+  const pathname = (await headers()).get("x-pathname");
+  const marketingHome = pathname && marketingRedirect(userRole, pathname, locale);
+  if (marketingHome) redirect(marketingHome);
+
   const avatarLetter =
     (adminUser.name || adminUser.email)?.charAt(0).toUpperCase() ?? "A";
 

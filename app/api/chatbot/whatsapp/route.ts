@@ -418,9 +418,8 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const settings = await getChatbotSettings();
-      if (!settings.enabled) return; // bot disabled from admin config
-
+      // Delivery statuses cover every template we send (campaigns, staff
+      // notifications), so they are recorded even when the chatbot is off.
       for (const entry of body.entry ?? []) {
         for (const change of entry.changes ?? []) {
           if (change.field !== "messages") continue;
@@ -452,13 +451,27 @@ export async function POST(req: NextRequest) {
               if (updateData.status) {
                 await prisma.whatsAppMessageLog
                   .updateMany({
-                    where: { waMessageId: st.id },
+                    where: {
+                      waMessageId: st.id,
+                      // Callbacks can arrive out of order: never downgrade READ.
+                      ...(metaStatus === "delivered" ? { status: { not: "READ" } } : {}),
+                    },
                     data: updateData,
                   })
                   .catch(() => {});
               }
             }
           }
+        }
+      }
+
+      const settings = await getChatbotSettings();
+      if (!settings.enabled) return; // bot disabled from admin config
+
+      for (const entry of body.entry ?? []) {
+        for (const change of entry.changes ?? []) {
+          if (change.field !== "messages") continue;
+          const value = change.value ?? {};
 
           if (!value.messages?.length) continue;
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { logoutAdmin } from "@/app/actions/auth";
 import AdminLocaleSwitcher from "./AdminLocaleSwitcher";
 
@@ -21,8 +21,22 @@ type NavItem = {
   icon: string;
   /** Indented sub-item (e.g. the Tasks dashboards / list under "Tasks"). */
   sub?: boolean;
+  /** Key of the collapsible group (NAV_GROUPS) this item is listed under. */
+  group?: string;
   /** Paths under `href` that have their own nav item, so this one stays unhighlighted. */
   excludePrefixes?: string[];
+};
+
+type NavGroup = { nameEn: string; nameAr: string; icon: string };
+
+// Collapsible menus. A group sits where its first visible item would be, so
+// keep its items next to each other in allNavItems.
+const NAV_GROUPS: Record<string, NavGroup> = {
+  whatsapp: {
+    nameEn: "WhatsApp",
+    nameAr: "واتساب",
+    icon: "M8 12h.01M12 12h.01M16 12h.01M21 12a9 9 0 01-13.5 7.8L3 21l1.2-4.5A9 9 0 1121 12z",
+  },
 };
 
 // ── Which nav items each role can see ──────────────────────────────────────────
@@ -35,6 +49,8 @@ type NavItem = {
 // HOUSEKEEPING : Dashboard, Tasks, Tasks List
 // MAINTENANCE  : Dashboard, Tasks, Tasks List, Purchase Requests (own only)
 // LAUNDRY      : Dashboard, Laundry
+// MARKETING    : WhatsApp group only — Customer Ratings, WhatsApp Log
+//                (pages are enforced by lib/marketing/permissions.ts)
 // The equipment list is a tab on the Manager / Supervisor / Maintenance Tasks
 // dashboards (the /admin/maintenance pages still work for direct links).
 const MANAGER_NAV = ["dashboard", "buildings", "units", "bookings", "promotions", "pricing", "netsuitePayments", "purchaseRequests", "tasks", "tasksSupervisor", "tasksReceptionist", "tasksWorker", "tasksMaintenance", "tasksList", "laundry", "messaging", "chatbot", "whatsappLog", "customer-rating", "stayRatings", "brokers", "blog", "recommendations", "users", "settings"];
@@ -48,6 +64,7 @@ const ROLE_NAV_ACCESS: Record<string, string[]> = {
   HOUSEKEEPING: ["dashboard", "tasks", "tasksList"],
   MAINTENANCE:  ["dashboard", "tasks", "tasksList", "purchaseRequests"],
   LAUNDRY:      ["dashboard", "laundry"],
+  MARKETING:    ["whatsappLog", "customer-rating"],
 };
 
 export default function AdminSidebar({ locale, userEmail, userRole = "MANAGER" }: Props) {
@@ -193,6 +210,8 @@ export default function AdminSidebar({ locale, userEmail, userRole = "MANAGER" }
     },
     {
       key: "messaging",
+      group: "whatsapp",
+      sub: true,
       nameEn: "Messaging",
       nameAr: "المراسلات",
       href: `/${locale}/admin/chatbot/conversations`,
@@ -201,6 +220,8 @@ export default function AdminSidebar({ locale, userEmail, userRole = "MANAGER" }
     },
     {
       key: "chatbot",
+      group: "whatsapp",
+      sub: true,
       nameEn: "Chatbot",
       nameAr: "المساعد الذكي",
       href: `/${locale}/admin/chatbot`,
@@ -211,6 +232,8 @@ export default function AdminSidebar({ locale, userEmail, userRole = "MANAGER" }
     },
     {
       key: "whatsappLog",
+      group: "whatsapp",
+      sub: true,
       nameEn: "WhatsApp Log",
       nameAr: "سجل واتساب",
       href: `/${locale}/admin/whatsapp-log`,
@@ -219,6 +242,8 @@ export default function AdminSidebar({ locale, userEmail, userRole = "MANAGER" }
     },
     {
       key: "customer-rating",
+      group: "whatsapp",
+      sub: true,
       nameEn: "Customer Ratings",
       nameAr: "تقييم العملاء",
       href: `/${locale}/admin/customer-rating`,
@@ -227,6 +252,8 @@ export default function AdminSidebar({ locale, userEmail, userRole = "MANAGER" }
     },
     {
       key: "stayRatings",
+      group: "whatsapp",
+      sub: true,
       nameEn: "Stay Ratings",
       nameAr: "تقييمات الإقامة",
       href: `/${locale}/admin/stay-ratings`,
@@ -277,10 +304,89 @@ export default function AdminSidebar({ locale, userEmail, userRole = "MANAGER" }
 
   const navItems = allNavItems.filter((item) => allowedKeys.includes(item.key));
 
+  const isItemActive = (item: NavItem) => {
+    const excluded = (item.excludePrefixes ?? []).some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
+    if (excluded) return false;
+    if (pathname === item.href) return true;
+    return !item.exact && pathname.startsWith(`${item.href}/`);
+  };
+
+  // A group follows the current page (open while one of its pages is open)
+  // until the user opens or closes it.
+  const [toggledGroups, setToggledGroups] = useState<Record<string, boolean>>({});
+
   // Labels are always visible in the mobile drawer; on desktop they fade in
   // only while the icon rail is expanded (hover / keyboard focus).
   const labelCls =
     "whitespace-nowrap transition-opacity duration-150 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100";
+
+  const renderItem = (item: NavItem): ReactNode => {
+    const isActive = isItemActive(item);
+    const name = isEn ? item.nameEn : item.nameAr;
+
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        title={name}
+        aria-current={isActive ? "page" : undefined}
+        onClick={() => setIsOpen(false)}
+        className={`
+          flex items-center gap-3 py-2.5 rounded-xl font-medium transition-all duration-200
+          ${item.sub
+            ? "ps-8 pe-4 lg:ps-4 lg:group-hover:ps-8 lg:group-focus-within:ps-8 text-[13px]"
+            : "px-[14px] text-sm"}
+          ${isActive
+            ? "bg-nassayem text-white shadow-md"
+            : "hover:bg-gray-800 hover:text-white text-gray-400"
+          }
+        `}
+      >
+        <svg className={`${item.sub ? "w-4 h-4" : "w-5 h-5"} shrink-0`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={item.icon} />
+        </svg>
+        <span className={labelCls}>{name}</span>
+      </Link>
+    );
+  };
+
+  const renderGroup = (key: string): ReactNode => {
+    const group = NAV_GROUPS[key];
+    const items = navItems.filter((item) => item.group === key);
+    const hasActive = items.some(isItemActive);
+    const expanded = toggledGroups[key] ?? hasActive;
+    const name = isEn ? group.nameEn : group.nameAr;
+
+    return (
+      <div key={`group-${key}`} className="space-y-1">
+        <button
+          type="button"
+          title={name}
+          aria-expanded={expanded}
+          onClick={() => setToggledGroups((prev) => ({ ...prev, [key]: !expanded }))}
+          className={`w-full flex items-center gap-3 px-[14px] py-2.5 rounded-xl font-medium text-sm transition-all duration-200 hover:bg-gray-800 hover:text-white ${
+            hasActive ? "text-white" : "text-gray-400"
+          }`}
+        >
+          <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={group.icon} />
+          </svg>
+          <span className={`flex-1 text-start ${labelCls}`}>{name}</span>
+          <svg
+            className={`w-4 h-4 shrink-0 ${expanded ? "rotate-180" : ""} ${labelCls}`}
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+        {expanded && items.map(renderItem)}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -333,41 +439,10 @@ export default function AdminSidebar({ locale, userEmail, userRole = "MANAGER" }
 
             {/* Navigation */}
             <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {navItems.map((item) => {
-                const excluded = (item.excludePrefixes ?? []).some(
-                  (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-                );
-                const isActive = excluded
-                  ? false
-                  : item.exact
-                    ? pathname === item.href
-                    : pathname === item.href || pathname.startsWith(`${item.href}/`);
-                const name = isEn ? item.nameEn : item.nameAr;
-
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    title={name}
-                    aria-current={isActive ? "page" : undefined}
-                    onClick={() => setIsOpen(false)}
-                    className={`
-                      flex items-center gap-3 py-2.5 rounded-xl font-medium transition-all duration-200
-                      ${item.sub
-                        ? "ps-8 pe-4 lg:ps-4 lg:group-hover:ps-8 lg:group-focus-within:ps-8 text-[13px]"
-                        : "px-[14px] text-sm"}
-                      ${isActive
-                        ? "bg-nassayem text-white shadow-md"
-                        : "hover:bg-gray-800 hover:text-white text-gray-400"
-                      }
-                    `}
-                  >
-                    <svg className={`${item.sub ? "w-4 h-4" : "w-5 h-5"} shrink-0`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={item.icon} />
-                    </svg>
-                    <span className={labelCls}>{name}</span>
-                  </Link>
-                );
+              {navItems.map((item, index) => {
+                if (!item.group) return renderItem(item);
+                if (navItems.findIndex((i) => i.group === item.group) !== index) return null;
+                return renderGroup(item.group);
               })}
             </nav>
 

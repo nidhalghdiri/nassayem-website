@@ -16,6 +16,7 @@ export const ASSIGNABLE_ROLES: Record<TStaffRole, TStaffRole[]> = {
   HOUSEKEEPING: ["MAINTENANCE"], // can submit maintenance requests directly (no approval)
   MAINTENANCE:  [],
   LAUNDRY:      [], // laundry staff only handle laundry orders, not regular tasks
+  MARKETING:    [], // WhatsApp campaigns only
 };
 
 // ─── Capability checks ───────────────────────────────────────────────────────
@@ -28,11 +29,11 @@ export function canCreateTasks(role: TStaffRole): boolean {
 /**
  * Can this role create tasks ONLY for themselves (cannot assign to others)?
  * Every staff role may log their own work; only the roles in canCreateTasks()
- * may pick a different assignee. LAUNDRY is excluded — laundry staff work from
- * laundry orders, not tasks.
+ * may pick a different assignee. LAUNDRY and MARKETING are excluded — they don't
+ * work with tasks.
  */
 export function canCreateSelfTasks(role: TStaffRole): boolean {
-  return role !== "LAUNDRY";
+  return role !== "LAUNDRY" && role !== "MARKETING";
 }
 
 /** Can this role open the create-task form at all (self or others)? */

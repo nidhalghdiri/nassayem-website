@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { getCurrentAdminUser } from "@/lib/adminAuth";
 import CustomerRatingModule from "@/components/admin/campaign/CustomerRatingModule";
-import { hasManagerAccess } from "@/lib/tasks/constants";
+import { canPrepareCampaigns, canSendCampaigns } from "@/lib/marketing/permissions";
+import { canViewChatbot } from "@/lib/chatbot/permissions";
 
 type PageProps = {
   params: Promise<{ locale: string }>;
@@ -13,7 +14,7 @@ export default async function AdminCustomerRatingPage({ params }: PageProps) {
   const isEn = locale === "en";
 
   const currentAdmin = await getCurrentAdminUser();
-  if (!currentAdmin || !hasManagerAccess(currentAdmin.role)) {
+  if (!currentAdmin || !canPrepareCampaigns(currentAdmin.role)) {
     redirect(`/${locale}/admin`);
   }
 
@@ -65,7 +66,13 @@ export default async function AdminCustomerRatingPage({ params }: PageProps) {
         </div>
       </div>
 
-      <CustomerRatingModule initialCustomers={customers} categories={categories} locale={locale} />
+      <CustomerRatingModule
+        initialCustomers={customers}
+        categories={categories}
+        locale={locale}
+        canSend={canSendCampaigns(currentAdmin.role)}
+        canOpenChats={canViewChatbot(currentAdmin.role)}
+      />
     </div>
   );
 }

@@ -460,7 +460,7 @@ async function sendTemplate(
   languageCode: string,       // "en_US" | "ar"
   bodyParams: string[],
   buttonUrlSuffix?: string,   // dynamic suffix for URL button (e.g. taskId)
-): Promise<void> {
+): Promise<WhatsAppSendResult> {
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const token = process.env.WHATSAPP_ACCESS_TOKEN;
 
@@ -476,18 +476,20 @@ async function sendTemplate(
   } as const;
 
   if (!phoneNumberId || !token) {
+    const error =
+      "WHATSAPP_PHONE_NUMBER_ID or WHATSAPP_ACCESS_TOKEN env var is missing/empty on this server";
     console.warn("[WhatsApp] Missing WHATSAPP_PHONE_NUMBER_ID or WHATSAPP_ACCESS_TOKEN — skipping notification.");
     if (cleanTo) {
       await logSend({
         ...logBase,
         status: "SKIPPED",
-        error: "WHATSAPP_PHONE_NUMBER_ID or WHATSAPP_ACCESS_TOKEN env var is missing/empty on this server",
+        error,
       });
     }
-    return;
+    return { ok: false, error };
   }
 
-  if (!cleanTo) return;
+  if (!cleanTo) return { ok: false, error: "empty recipient" };
 
   const components: object[] = [
     {
@@ -531,13 +533,15 @@ async function sendTemplate(
       const err = await res.json().catch(() => ({}));
       console.error("[WhatsApp] Send failed:", err);
       await logSend({ ...logBase, status: "FAILED", error: err });
-      return;
+      return { ok: false, error: err };
     }
     const data = await res.json().catch(() => ({}) as Record<string, any>);
     await logSend({ ...logBase, status: "SENT", waMessageId: data?.messages?.[0]?.id });
+    return { ok: true };
   } catch (e) {
     console.error("[WhatsApp] Network error:", e);
     await logSend({ ...logBase, status: "FAILED", error: String(e) });
+    return { ok: false, error: String(e) };
   }
 }
 
@@ -722,13 +726,13 @@ export async function sendCustomerSurveyTemplate(
   to: string,
   name: string,
   templateName: string = "ns_customer_survey"
-): Promise<void> {
+): Promise<WhatsAppSendResult> {
   const cleanTo = to.replace(/\D/g, "");
-  if (!cleanTo) return;
+  if (!cleanTo) return { ok: false, error: "empty recipient" };
 
   const flatName = name.replace(/\s+/g, " ").trim().slice(0, 100) || "عميلنا العزيز";
   
-  await sendTemplate(
+  return sendTemplate(
     cleanTo,
     templateName,
     "ar",

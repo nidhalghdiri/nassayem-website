@@ -4,11 +4,8 @@ import { redirect } from "next/navigation";
 import WhatsAppLogList from "@/components/admin/WhatsAppLogList";
 import ListFilterBar from "@/components/admin/ListFilterBar";
 import { getCurrentAdminUser } from "@/lib/adminAuth";
+import { canViewWhatsAppLog } from "@/lib/marketing/permissions";
 import { buildWhatsAppLogWhere } from "@/lib/adminWhatsAppLogFilters";
-
-// The log spans every building and carries customer phone numbers and
-// escalation detail, so it stays manager-only (mirrors the sidebar nav).
-const ALLOWED_ROLES = ["MANAGER", "ACCOUNTANT", "ADMIN"] as const;
 
 type PageProps = {
   params: Promise<{ locale: string }>;
@@ -44,7 +41,7 @@ export default async function WhatsAppLogAdminPage({ params, searchParams }: Pag
   const adminUser = await getCurrentAdminUser();
   // Server-side role guard: the sidebar only hides the link, so enforce here
   // too in case the URL is hit directly.
-  if (!adminUser || !ALLOWED_ROLES.includes(adminUser.role as never)) {
+  if (!adminUser || !canViewWhatsAppLog(adminUser.role)) {
     redirect(`/${locale}/admin`);
   }
 
