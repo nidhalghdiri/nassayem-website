@@ -123,7 +123,11 @@
 //   Body params: {{1}} receptionist name, {{2}} request no., {{3}} building,
 //                {{4}} estimated total, {{5}} approval date
 //
-//   No URL button on any of the three — see sendPurchaseRequestTemplate.
+//   ns_spend_request_rejected  (AR)
+//   Body params: {{1}} employee name, {{2}} request no., {{3}} amount in OMR,
+//                {{4}} rejected by, {{5}} reason
+//
+//   Only to_approve has a URL button — see sendPurchaseRequestTemplate.
 //   NetSuite decides who receives which template and supplies {{2}} onwards;
 //   {{1}} is filled per recipient. See notifyPurchaseRequest at the bottom of
 //   this file and /api/netsuite/purchase-request-notify.
@@ -759,11 +763,12 @@ const PURCHASE_REQUEST_BUTTON_TEMPLATES: ReadonlySet<string> = new Set([
   "ns_purchase_request_to_approve",
 ]);
 
-/** The three Meta-approved templates, with their total body-variable count. */
+/** The templates NetSuite may ask for, with their total body-variable count. */
 export const PURCHASE_REQUEST_TEMPLATES = {
   ns_purchase_request_to_approve: 7,
   ns_purchase_request_rejected: 5,
   ns_purchase_request_approved: 5,
+  ns_spend_request_rejected: 5,
 } as const;
 
 export type PurchaseRequestTemplate = keyof typeof PURCHASE_REQUEST_TEMPLATES;
@@ -796,14 +801,14 @@ async function sendPurchaseRequestTemplate(
   languageCode: string,
   bodyParams: string[],
   buttonSuffix?: string,
-): Promise<{ ok: boolean }> {
+): Promise<{ ok: boolean; error?: string }> {
   const cleanTo = to.replace(/\D/g, "");
-  if (!cleanTo) return { ok: false };
+  if (!cleanTo) return { ok: false, error: "empty recipient" };
 
   const hasButton = PURCHASE_REQUEST_BUTTON_TEMPLATES.has(templateName);
   if (hasButton && !buttonSuffix) {
     console.error(`[WhatsApp] ${templateName} to ${cleanTo}: no button suffix, not sent`);
-    return { ok: false };
+    return { ok: false, error: "no button suffix" };
   }
 
   const logBase = {
@@ -851,7 +856,16 @@ async function sendPurchaseRequestTemplate(
     error: result.ok ? undefined : result.error,
   });
 
-  return { ok: result.ok };
+  if (result.ok) return { ok: true };
+  // Graph errors arrive as { error: { message, error_data: { details } } }.
+  const graph = (result.error as { error?: { message?: string; error_data?: { details?: string } } })
+    ?.error;
+  const error =
+    typeof result.error === "string"
+      ? result.error
+      : [graph?.message, graph?.error_data?.details].filter(Boolean).join(" — ") ||
+        "WhatsApp send failed";
+  return { ok: false, error };
 }
 
 export type PurchaseRequestRecipient = {
@@ -885,7 +899,7 @@ export async function notifyPurchaseRequest({
   language?: string;
   recipients: PurchaseRequestRecipient[];
   params: string[];
-}): Promise<{ sent: number; failed: number; recipients: number }> {
+}): Promise<{ sent: number; failed: number; recipients: number; error?: string }> {
   const unique = new Map<string, PurchaseRequestRecipient>();
   for (const r of recipients) {
     const digits = (r?.phone ?? "").replace(/\D/g, "");
@@ -906,19 +920,25 @@ export async function notifyPurchaseRequest({
         language,
         [r.name, ...params],
         r.buttonSuffix,
-      ).catch(
+      ).catch<{ ok: boolean; error?: string }>(
         // sendPurchaseRequestTemplate already handles its own errors; this is
         // belt-and-braces so one rejection cannot sink the whole batch.
         (e) => {
           console.error("[WhatsApp] purchase request send threw:", e);
-          return { ok: false };
+          return { ok: false, error: String(e) };
         },
       ),
     ),
   );
 
   const sent = results.filter((r) => r.ok).length;
-  return { sent, failed: results.length - sent, recipients: targets.length };
+  return {
+    sent,
+    failed: results.length - sent,
+    recipients: targets.length,
+    // First failure's reason, for callers that report it back to NetSuite.
+    error: results.find((r) => !r.ok)?.error,
+  };
 }
 
 // ── Cashback (NetSuite-triggered, daily) ─────────────────────────────────────

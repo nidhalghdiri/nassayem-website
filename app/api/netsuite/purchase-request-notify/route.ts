@@ -23,6 +23,10 @@
  * failed WhatsApp send is logged to WhatsAppMessageLog, not turned into a 500.
  * NetSuite writes the response to its script log and never retries, so the
  * response body is the only diagnostic available.
+ *
+ * Exception: ns_spend_request_rejected (spend requests share this endpoint)
+ * always has exactly one recipient, so there a failed send is the whole event
+ * failing. It answers 400 without a usable phone and 502 with Meta's error.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -198,6 +202,8 @@ export async function POST(req: NextRequest) {
     }
     log("✓ validation passed", { template, language, requestId, requestNumber });
 
+    const isSpendRequest = template === "ns_spend_request_rejected";
+
     // 3. Resolve recipients ────────────────────────────────────────────────
     // NetSuite-side people first (accountants, GM, or the receptionist), so a
     // recipient NetSuite named explicitly wins the de-duplication over the
@@ -238,6 +244,10 @@ export async function POST(req: NextRequest) {
 
     const allRecipients = [...netsuiteRecipients, ...supervisorRecipients];
     if (allRecipients.length === 0) {
+      if (isSpendRequest) {
+        log("✖ 400 spend request without a usable recipient phone");
+        return badRequest("No recipient with a valid phone");
+      }
       // Not an error: NetSuite may legitimately send an empty list (e.g. no
       // accountant configured). Report it so the script log shows why.
       log("↩ no recipients to notify — nothing sent");
@@ -245,7 +255,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. Send ──────────────────────────────────────────────────────────────
-    const { sent, failed, recipients } = await notifyPurchaseRequest({
+    const { sent, failed, recipients, error } = await notifyPurchaseRequest({
       template,
       language,
       recipients: allRecipients,
@@ -255,6 +265,12 @@ export async function POST(req: NextRequest) {
     log(
       `✓ done — ${recipients} unique of ${allRecipients.length} given; sent=${sent} failed=${failed}`,
     );
+    if (isSpendRequest && failed > 0) {
+      return jsonOk(
+        { ok: false, error: (error ?? "WhatsApp send failed").slice(0, 300), sent, failed },
+        502,
+      );
+    }
     return jsonOk({ ok: true, sent, failed, recipients });
   } catch (err) {
     // Anything unexpected (e.g. DB error) — log it instead of failing silently.
